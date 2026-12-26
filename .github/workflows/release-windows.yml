@@ -1,0 +1,122 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      create_draft:
+        description: Create a draft GitHub Release after building
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Only sign commits already on main
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/universal-desktop/src-tauri
+      - name: Check release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $desktop = 'apps/universal-desktop/src-tauri'
+          $tauri = Get-Content "$desktop/tauri.conf.json" -Raw | ConvertFrom-Json
+          $metadata = cargo metadata --no-deps --locked --format-version 1 --manifest-path "$desktop/Cargo.toml" | ConvertFrom-Json
+          $cargo = $metadata.packages | Where-Object name -eq 'farink'
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or $version -cne $tauri.version -or $version -cne $cargo.version) {
+            throw 'package.json, tauri.conf.json and Cargo.toml must use the same stable version.'
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag does not match application version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: npm ci
+      - run: npm test
+      - name: Build and sign the Windows x64 installer
+        run: npm run tauri:build -- --bundles nsis -- --locked
+        env:
+          FARINK_UPDATE_ENDPOINT: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/latest.json
+          FARINK_UPDATE_PUBLIC_KEY: ${{ vars.FARINK_UPDATE_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Generate the updater manifest
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $file = "Farink_${env:APP_VERSION}_x64-setup.exe"
+          $bundle = 'apps/universal-desktop/src-tauri/target/release/bundle/nsis'
+          if (!(Test-Path -LiteralPath "$bundle/$file" -PathType Leaf)) {
+            throw "Missing installer: $file"
+          }
+          $asset = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/v$env:APP_VERSION/$file"
+          $manifest = node tools/update-manifest.mjs $env:APP_VERSION windows-x86_64 $asset "$bundle/$file.sig"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $manifest | Set-Content -LiteralPath "$bundle/latest.json" -Encoding utf8
+          $notes = ($manifest | ConvertFrom-Json).notes
+          if (!$notes) { throw "Missing changelog entry for $env:APP_VERSION" }
+          Copy-Item -LiteralPath "frontend/src/generated/desktop.txt" -Destination "$bundle/THIRD-PARTY-NOTICES.txt"
+          $intro = "Windows x64 · [下载安装包]($asset) · [English](https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/README.en.md)"
+          $store = "鸿蒙 PC 请直接在华为应用市场搜索 Farink，商店版本以实际展示为准。"
+          @($intro, "", $store, "", "## 更新内容", "", $notes) | Set-Content -LiteralPath "$bundle/release-notes.txt" -Encoding utf8
+          @($file, "$file.sig", "latest.json", "THIRD-PARTY-NOTICES.txt") | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath "$bundle/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $_"
+          } | Set-Content -LiteralPath "$bundle/SHA256SUMS.txt" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-release
+          path: |
+            apps/universal-desktop/src-tauri/target/release/bundle/nsis/Farink_${{ steps.version.outputs.version }}_x64-setup.exe
+            apps/universal-desktop/src-tauri/target/release/bundle/nsis/Farink_${{ steps.version.outputs.version }}_x64-setup.exe.sig
+            apps/universal-desktop/src-tauri/target/release/bundle/nsis/latest.json
+            apps/universal-desktop/src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+            apps/universal-desktop/src-tauri/target/release/bundle/nsis/THIRD-PARTY-NOTICES.txt
+            apps/universal-desktop/src-tauri/target/release/bundle/nsis/release-notes.txt
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push' || inputs.create_draft
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-release
+          path: release
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="v${APP_VERSION}"
+          file="Farink_${APP_VERSION}_x64-setup.exe"
+          gh release create "$tag" "release/$file" "release/$file.sig" release/latest.json release/SHA256SUMS.txt release/THIRD-PARTY-NOTICES.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Farink $APP_VERSION" --notes-file release/release-notes.txt --draft

@@ -1,0 +1,50 @@
+{
+  "name": "farink",
+  "private": true,
+  "version": "1.5.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite frontend",
+    "build": "tsc -p frontend/tsconfig.json && vite build frontend",
+    "test": "node --disable-warning=ExperimentalWarning --test \"frontend/tests/*.test.mjs\" && npm run test:ui",
+    "test:ui": "vitest run --config frontend/vitest.config.mjs",
+    "harmonyos:build-web": "node tools/notices.mjs harmonyos && tsc -p frontend/tsconfig.json && vite build frontend --mode harmonyos --base ./ --outDir ../apps/harmonyos-desktop/dist --emptyOutDir",
+    "harmonyos:prepare": "npm run harmonyos:build-web && node apps/harmonyos-desktop/prepare.mjs",
+    "harmonyos:doctor": "node apps/harmonyos-desktop/build.mjs doctor",
+    "harmonyos:dev": "node apps/harmonyos-desktop/build.mjs debug",
+    "harmonyos:build": "node apps/harmonyos-desktop/build.mjs release",
+    "preview": "vite preview frontend",
+    "tauri": "node tools/tauri.mjs",
+    "tauri:dev": "node tools/tauri.mjs dev",
+    "tauri:build": "node tools/notices.mjs desktop && node tools/tauri.mjs build",
+    "update:manifest": "node tools/update-manifest.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.8.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/xterm": "^6.0.0",
+    "highlight.js": "~11.11.0",
+    "jsonc-parser": "^3.3.1",
+    "lowlight": "^3.3.0",
+    "lucide-react": "^1.71.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "jsdom": "^31.3.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.0.0",
+    "vitest": "^4.1.12"
+  }
+}

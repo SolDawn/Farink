@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Abstract SSH terminal mark">
+  <g fill="white">
+    <path d="M192 192 H672 V352 H352 V672 H192 Z"/>
+    <path d="M832 832 H352 V672 H672 V352 H832 Z"/>
+    <path d="M426 407 L605 504 V545 L426 642 V584 L531 525 L426 467 Z"/>
+  </g>
+</svg>

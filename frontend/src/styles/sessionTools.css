@@ -1,0 +1,28 @@
+.session-diagnostics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  border-top: 1px solid var(--line-soft);
+  padding: 10px 20px;
+}
+.session-diagnostics span { flex: 1 1 220px; line-height: 1.6; }
+.session-tools-modal { width: min(500px, calc(100vw - 36px)); }
+.session-tools-modal .modal-body { display: flex; flex-direction: column; gap: 14px; }
+.session-tools-modal pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line-soft);
+  padding: 10px;
+  font-size: 12px;
+}
+.session-tool { display: grid; gap: 8px; line-height: 1.55; font-size: 13px; }
+.session-tool + .session-tool { border-top: 1px solid var(--line-soft); padding-top: 14px; }
+.session-tool p { margin: 0; font-size: 12px; color: var(--text-3); }
+.session-tool-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.term-blocks-head .session-group { width: auto; max-width: 42%; height: 27px; font-size: 12px; }
+.session-log-dot { font-size: 10px; color: var(--danger, #d45555); }

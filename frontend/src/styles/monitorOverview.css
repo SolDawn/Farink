@@ -1,0 +1,76 @@
+.modal.monitor-overview {
+  --modal-width: 960px;
+}
+
+.monitor-overview .modal-body > p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 375px), 1fr));
+  gap: 14px;
+}
+
+.overview-host {
+  display: grid;
+  min-width: 0;
+  padding: 16px;
+  gap: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-host:hover, .overview-host:focus-visible {
+  background: var(--bg-panel);
+  border-color: var(--blue);
+}
+
+.overview-head, .overview-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.overview-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.overview-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.overview-metric {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+
+.overview-metric b {
+  color: var(--text);
+  font-size: 18px;
+}
+
+.overview-track {
+  height: 3px;
+  background: var(--track);
+}
+
+.overview-track i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}

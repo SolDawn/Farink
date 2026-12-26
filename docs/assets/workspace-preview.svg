@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="580" viewBox="0 0 1200 580" role="img" aria-labelledby="title description">
+  <title id="title">Farink workspace preview</title>
+  <desc id="description">An illustrated desktop SSH workspace with a remote directory, split terminal and file editor, and server metrics. All data shown is illustrative.</desc>
+
+  <rect width="1200" height="580" fill="#1a1a1d" />
+  <rect x="18.5" y="18.5" width="1163" height="543" fill="#101012" stroke="#37373d" />
+  <rect x="19" y="19" width="1162" height="40" fill="#0b0b0d" />
+  <rect x="224" y="109" width="674" height="452" fill="#0b0b0d" />
+  <rect x="899" y="109" width="282" height="452" fill="#101012" />
+  <path d="M19 59.5h1162m-1162 49h1162M223.5 109v452m675-452v452M19 149.5h1162M224 334.5h674m-674 38h674m-674 151h674" fill="none" stroke="#28282c" />
+
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <path d="M192 192H672V352H352V672H192ZM832 832H352V672H672V352H832ZM426 407L605 504V545L426 642V584L531 525L426 467Z"
+      transform="translate(34 31) scale(.025) translate(-192 -192)" fill="#f3f3f5" />
+    <text x="60" y="44" fill="#f3f3f5" font-size="15" font-weight="700">Farink</text>
+    <g fill="none" stroke="#a6a6ad" stroke-width="1.1">
+      <circle cx="1019" cy="38" r="4.2" />
+      <path d="m1022 41 3 3m31-5h11m34-5h8v8h-8z" />
+      <path d="m1143 35 8 8m0-8-8 8" />
+    </g>
+
+    <path d="m36 85 6-5 6 5v8H36zm4 8v-5h4v5" fill="none" stroke="#b6b6bf" stroke-width="1.3" />
+    <text x="62" y="91" fill="#f3f3f5" font-size="16" font-weight="650">Build server</text>
+    <text x="171" y="91" fill="#b6b6bf" font-size="13">dev@192.0.2.24:22</text>
+    <path d="M879 83h4l2 2h9v8h-15z" fill="none" stroke="#b6b6bf" stroke-linejoin="round" />
+    <path d="M905 87h4l3-5 4 10 3-5h4m16-5v12m-4-9 4-4 4 4m8 8V81m-4 9 4 4 4-4" fill="none" stroke="#b6b6bf" stroke-width="1.15" />
+    <rect x="970" y="84" width="7" height="7" fill="#4ade80" />
+    <text x="984" y="91" fill="#d5d5dc" font-size="12">Connected</text>
+    <rect x="1058.5" y="72.5" width="109" height="29" fill="#1e1114" stroke="#69343c" />
+    <text x="1113" y="91" text-anchor="middle" fill="#f87171" font-size="12">Disconnect</text>
+
+    <text x="34" y="136" fill="#f3f3f5" font-size="13" font-weight="650">Files</text>
+    <path d="M176 131h10m-5-5v10" stroke="#a6a6ad" stroke-width="1.15" />
+    <g fill="none" stroke="#a6a6ad" stroke-width="1.15">
+      <circle cx="200" cy="130" r="4" /><path d="m203 133 3 3" />
+    </g>
+    <text x="34" y="172" fill="#b6b6bf" font-size="12">/home/dev/workspace</text>
+    <rect x="26" y="301" width="190" height="27" fill="#303034" />
+    <path d="M37.5 211v164" fill="none" stroke="#29292e" />
+    <g fill="none" stroke="#a6a6ad" stroke-width="1.15" stroke-linejoin="round">
+      <path d="m33 197 4 4 4-4m7 24 4 4-4 4m0 19 4 4-4 4m0 19 4 4-4 4" />
+      <path d="M50 193h4l2 2h8v8H50zM63 220h4l2 2h8v8H63zm0 27h4l2 2h8v8H63zm0 27h4l2 2h8v8H63z" />
+      <path d="M65 308h5l4 4v9h-9zm5 0v4h4M65 335h5l4 4v9h-9zm5 0v4h4M65 362h5l4 4v9h-9zm5 0v4h4" />
+    </g>
+    <g fill="#c5c5ce" font-size="13">
+      <text x="70" y="203">workspace</text>
+      <text x="83" y="230">app</text>
+      <text x="83" y="257">configs</text>
+      <text x="83" y="284">logs</text>
+      <text x="83" y="320" fill="#f3f3f5">app.json</text>
+      <text x="83" y="347">compose.yaml</text>
+      <text x="83" y="374">README.md</text>
+    </g>
+
+    <rect x="224" y="109" width="126" height="40" fill="#303034" />
+    <path d="M224 149h126" stroke="#e4e4e9" />
+    <text x="239" y="135" fill="#f3f3f5" font-size="13">Terminal 1</text>
+    <path d="m330 126 6 6m0-6-6 6" stroke="#b6b6bf" stroke-width="1.1" />
+    <path d="M366 130h12m-6-6v12m472-11h13v11h-13zm6 0v11m15-11h13v11h-13zm0 5.5h13" fill="none" stroke="#a6a6ad" stroke-width="1.15" />
+
+    <rect x="224" y="335" width="674" height="37" fill="#161618" />
+    <rect x="224" y="335" width="126" height="37" fill="#303034" />
+    <path d="M224 372h126" stroke="#e4e4e9" />
+    <path d="M242 347h5l4 4v9h-9zm5 0v4h4" fill="none" stroke="#d5d5dc" stroke-linejoin="round" />
+    <text x="261" y="359" fill="#f3f3f5" font-size="13">app.json</text>
+    <path d="m330 350 6 6m0-6-6 6" stroke="#b6b6bf" stroke-width="1.1" />
+    <rect x="827.5" y="342.5" width="53" height="23" fill="#1c1c20" stroke="#303034" />
+    <text x="854" y="358" fill="#d5d5dc" font-size="11.5" text-anchor="middle">Save</text>
+    <text x="244" y="547" fill="#a6a6ad" font-size="12">/home/dev/workspace/app.json</text>
+    <text x="879" y="547" fill="#b6b6bf" font-size="12" text-anchor="end">JSON · UTF-8</text>
+
+    <text x="914" y="136" fill="#f3f3f5" font-size="13" font-weight="650">Monitor</text>
+    <g fill="#151517" stroke="#2b2b30">
+      <rect x="912.5" y="161.5" width="254" height="89" />
+      <rect x="912.5" y="259.5" width="254" height="89" />
+      <rect x="912.5" y="357.5" width="254" height="89" />
+      <rect x="912.5" y="455.5" width="254" height="89" />
+    </g>
+    <g font-size="13" fill="#d5d5dc">
+      <text x="937" y="184">CPU</text>
+      <text x="937" y="282">Memory</text>
+      <text x="937" y="380">GPU</text>
+      <text x="937" y="478">SSH latency</text>
+    </g>
+    <g fill="#a6a6ad" font-size="11.5">
+      <text x="926" y="204">8 cores · 48 °C</text>
+      <text x="926" y="302">11.5 / 32 GiB</text>
+      <text x="926" y="400">4.3 / 12 GiB</text>
+      <text x="926" y="498">Response time</text>
+    </g>
+    <g font-size="20" font-weight="600">
+      <text x="1152" y="186" text-anchor="end" fill="#6ea8fe">24%</text>
+      <text x="1152" y="284" text-anchor="end" fill="#4ade80">36%</text>
+      <text x="1152" y="382" text-anchor="end" fill="#c084fc">42%</text>
+      <text x="1152" y="480" text-anchor="end" fill="#4ade80">18 ms</text>
+    </g>
+    <path d="M926 223.5h226m-226 98h226m-226 98h226m-226 98h226M926 238.5h226m-226 98h226m-226 98h226m-226 98h226" fill="none" stroke="#242428" />
+    <path d="M926 232l23 1 23-7 23 2 23-11 23 6 23-3 23 6 23-5 21-2 21-5" fill="none" stroke="#6ea8fe" stroke-width="1.6" />
+    <path d="M926 330l32 0 23-3 23 1 23-2 23-5 23 0 23 3 23-4 17 1 16-2" fill="none" stroke="#4ade80" stroke-width="1.6" />
+    <path d="M926 428l23 1 23-8 23 3 23-12 23 13 23-6 23-9 23 4 21 7 21-5" fill="none" stroke="#c084fc" stroke-width="1.6" />
+    <path d="M926 527l23 1 23-5 23 2 23-1 23 3 23-2 23 0 23-2 21 2 21-1" fill="none" stroke="#4ade80" stroke-width="1.6" />
+    <rect x="926" y="177" width="6" height="6" fill="#6ea8fe" />
+    <rect x="926" y="275" width="6" height="6" fill="#4ade80" />
+    <rect x="926" y="373" width="6" height="6" fill="#c084fc" />
+    <rect x="926" y="471" width="6" height="6" fill="#4ade80" />
+  </g>
+
+  <g font-family="Cascadia Mono, Consolas, monospace" font-size="14" fill="#d5d5dc">
+    <text x="244" y="177"><tspan fill="#4ade80">dev@build</tspan><tspan fill="#6ea8fe">:~/workspace</tspan>$ docker compose ps</text>
+    <text x="244" y="209" fill="#a6a6ad">NAME</text>
+    <text x="405" y="209" fill="#a6a6ad">SERVICE</text>
+    <text x="590" y="209" fill="#a6a6ad">STATUS</text>
+    <text x="244" y="234">workspace-api</text><text x="405" y="234">api</text><text x="590" y="234" fill="#4ade80">Up 4 hours</text>
+    <text x="244" y="256">workspace-db</text><text x="405" y="256">db</text><text x="590" y="256" fill="#4ade80">Up 4 hours</text>
+    <text x="244" y="294"><tspan fill="#4ade80">dev@build</tspan><tspan fill="#6ea8fe">:~/workspace</tspan>$</text>
+    <rect x="431" y="282" width="8" height="15" fill="#f3f3f5" />
+
+    <g fill="#a6a6ad">
+      <text x="245" y="400">1</text><text x="245" y="423">2</text><text x="245" y="446">3</text>
+      <text x="245" y="469">4</text><text x="245" y="492">5</text>
+    </g>
+    <path d="M269.5 382v130" stroke="#27272c" />
+    <text x="285" y="400">{</text>
+    <text x="302" y="423"><tspan fill="#6ea8fe">"service"</tspan>: <tspan fill="#4ade80">"workspace-api"</tspan>,</text>
+    <text x="302" y="446"><tspan fill="#6ea8fe">"port"</tspan>: <tspan fill="#fbbf24">8080</tspan>,</text>
+    <text x="302" y="469"><tspan fill="#6ea8fe">"environment"</tspan>: <tspan fill="#4ade80">"development"</tspan></text>
+    <text x="285" y="492">}</text>
+  </g>
+</svg>

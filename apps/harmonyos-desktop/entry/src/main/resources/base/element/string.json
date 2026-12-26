@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "entry_name", "value": "Farink" },
+    { "name": "transfer_permission", "value": "在文件传输中浏览本机目录并上传或下载您选择的文件" },
+    { "name": "pasteboard_permission", "value": "在终端中复制和粘贴命令与输出" }
+  ]
+}

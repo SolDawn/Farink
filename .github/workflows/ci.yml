@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: 前端
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  core:
+    name: 核心库
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: farink-core
+      # The ssh and sftp features gate most of the suite, so the default build
+      # would pass while running almost nothing.
+      - run: cargo test --features ssh,sftp
+        working-directory: farink-core
+
+  harmonyos:
+    name: 鸿蒙原生
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/harmonyos-desktop/native
+      - run: cargo test --locked
+        working-directory: apps/harmonyos-desktop/native
+
+  desktop:
+    name: 桌面壳
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/universal-desktop/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # tauri-build embeds frontendDist, so the bundle has to exist before cargo.
+      - run: npm run build
+      - run: cargo test --locked
+        working-directory: apps/universal-desktop/src-tauri

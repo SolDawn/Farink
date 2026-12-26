@@ -1,0 +1,139 @@
+.file-source {
+  display: flex;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font: 13px var(--mono);
+  color: var(--text);
+  background: var(--bg-input);
+}
+
+.file-source-gutter {
+  position: relative;
+  flex: none;
+  min-width: 36px;
+  overflow: hidden;
+  padding-right: 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  background: var(--bg-soft);
+  border-right: 1px solid var(--line-soft);
+  user-select: none;
+}
+
+.file-source-sheet {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.file-source-diff { position: absolute; inset: 0; pointer-events: none; }
+.file-source-diff > div { height: 22px; height: 1lh; }
+.file-source [data-diff="added"] { background: var(--green-tint); }
+.file-source [data-diff="removed"] { background: var(--red-tint); }
+.file-source [data-diff="changed"] { background: var(--amber-tint); }
+
+.file-source-colors,
+.file-source-sheet textarea {
+  position: absolute;
+  inset: 0;
+}
+
+.file-source-colors {
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Identical text metrics keep the native selection and caret aligned with the colors. */
+.file-source-colors pre,
+.file-source-sheet textarea {
+  padding: 12px 14px;
+  margin: 0;
+  border: 0;
+  font: inherit;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  text-align: left;
+  direction: ltr;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+
+.file-source-colors pre {
+  width: max-content;
+  min-width: 100%;
+}
+
+.file-source-sheet textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--text);
+  outline: 0;
+  overflow: auto;
+}
+
+.file-source-sheet textarea.is-painted {
+  color: transparent;
+}
+
+.file-source-sheet textarea::selection {
+  color: var(--text);
+  background: var(--bg-active);
+}
+
+.file-syntax {
+  --syntax-key: #a6c8ff;
+  --syntax-string: #a8dbbd;
+  --syntax-number: #edb786;
+  --syntax-keyword: #d4b6f5;
+  --syntax-function: #83d4d2;
+  --syntax-comment: #a3a6b0;
+  --syntax-del: #f3a7a4;
+}
+
+:root[data-theme="light"] .file-syntax {
+  --syntax-key: #244f91;
+  --syntax-string: #226143;
+  --syntax-number: #944512;
+  --syntax-keyword: #714392;
+  --syntax-function: #166568;
+  --syntax-comment: #646a75;
+  --syntax-del: #a52e32;
+}
+
+.file-syntax :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-tag, .hljs-name, .hljs-selector-tag, .hljs-selector-class, .hljs-selector-id) { color: var(--syntax-key); }
+.file-syntax :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-quote, .hljs-bullet) { color: var(--syntax-string); }
+.file-syntax :is(.hljs-number, .hljs-symbol, .hljs-literal, .hljs-params .hljs-type) { color: var(--syntax-number); }
+.file-syntax :is(.hljs-keyword, .hljs-meta, .hljs-section, .hljs-type, .hljs-strong, .hljs-emphasis) { color: var(--syntax-keyword); }
+.file-syntax :is(.hljs-variable, .hljs-built_in, .hljs-title, .hljs-template-variable, .hljs-link) { color: var(--syntax-function); }
+.file-syntax :is(.hljs-comment, .hljs-punctuation, .hljs-operator) { color: var(--syntax-comment); }
+.file-syntax .hljs-deletion { color: var(--syntax-del); }
+
+.file-syntax .preview-markdown :is(h1, h2) {
+  color: var(--text);
+}
+
+.file-syntax .preview-markdown pre {
+  border-left: 2px solid var(--line-bright);
+  tab-size: 4;
+}
+
+.file-syntax .preview-markdown :not(pre) > code {
+  color: var(--syntax-keyword);
+}
+
+@media (forced-colors: active) {
+  .file-source-colors { display: none; }
+  .file-source-sheet textarea.is-painted { color: CanvasText; }
+}

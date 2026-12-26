@@ -1,0 +1,143 @@
+import type { SVGProps } from "react";
+import {
+  Activity,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpDown,
+  ArrowUpRight,
+  ChartColumn,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  ClipboardPaste,
+  Columns2,
+  Command,
+  Copy,
+  Cpu,
+  Download,
+  Ellipsis,
+  Eraser,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  File,
+  Filter,
+  Folder,
+  FolderOpen,
+  Globe,
+  Gpu,
+  GripVertical,
+  HardDrive,
+  House,
+  Info,
+  Keyboard,
+  Key,
+  LayoutGrid,
+  List,
+  Lock,
+  Minus,
+  Palette,
+  Pause,
+  Pencil,
+  Pin,
+  Play,
+  Plus,
+  Power,
+  RotateCw,
+  Rows2,
+  Search,
+  Server,
+  Settings,
+  Shield,
+  Square,
+  SquareTerminal,
+  Star,
+  Trash2,
+  Upload,
+  Wifi,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+const icons = {
+  server: Server,
+  terminal: SquareTerminal,
+  key: Key,
+  settings: Settings,
+  search: Search,
+  plus: Plus,
+  minus: Minus,
+  close: X,
+  minimize: Minus,
+  maximize: Square,
+  arrowRight: ArrowRight,
+  arrowLeft: ArrowLeft,
+  home: House,
+  arrowUpRight: ArrowUpRight,
+  chevronDown: ChevronDown,
+  chevronUp: ChevronUp,
+  chevronRight: ChevronRight,
+  folder: Folder,
+  folderOpen: FolderOpen,
+  file: File,
+  refresh: RotateCw,
+  upload: Upload,
+  download: Download,
+  copy: Copy,
+  clipboardPaste: ClipboardPaste,
+  check: Check,
+  grid: LayoutGrid,
+  list: List,
+  more: Ellipsis,
+  clearScreen: Eraser,
+  filter: Filter,
+  cpu: Cpu,
+  gpu: Gpu,
+  grip: GripVertical,
+  disk: HardDrive,
+  network: ChartColumn,
+  lock: Lock,
+  eye: Eye,
+  eyeOff: EyeOff,
+  info: Info,
+  palette: Palette,
+  keyboard: Keyboard,
+  star: Star,
+  power: Power,
+  trash: Trash2,
+  edit: Pencil,
+  pin: Pin,
+  split: Columns2,
+  splitVertical: Rows2,
+  command: Command,
+  activity: Activity,
+  pause: Pause,
+  play: Play,
+  sort: ArrowUpDown,
+  external: ExternalLink,
+  wifi: Wifi,
+  globe: Globe,
+  shield: Shield,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof icons;
+
+interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
+  name: IconName;
+  size?: number;
+}
+
+export function Icon({ name, size = 16, ...rest }: IconProps) {
+  const Component = icons[name];
+  return (
+    <Component
+      size={size}
+      strokeWidth={1.5}
+      aria-hidden="true"
+      focusable="false"
+      data-close-icon={name === "close" ? "" : undefined}
+      {...rest}
+    />
+  );
+}

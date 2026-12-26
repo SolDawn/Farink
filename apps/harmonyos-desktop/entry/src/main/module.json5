@@ -1,0 +1,34 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "mainElement": "EntryAbility",
+    "deviceTypes": ["2in1"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [{
+      "name": "EntryAbility",
+      "srcEntry": "./ets/entryability/EntryAbility.ets",
+      "icon": "$media:app_icon",
+      "label": "$string:entry_name",
+      "startWindowIcon": "$media:app_icon",
+      "startWindowBackground": "$color:start_window_background",
+      "exported": true,
+      "backgroundModes": ["dataTransfer"],
+      "skills": [{ "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] }]
+    }],
+    "requestPermissions": [
+      { "name": "ohos.permission.INTERNET" },
+      { "name": "ohos.permission.KEEP_BACKGROUND_RUNNING" },
+      { "name": "ohos.permission.READ_PASTEBOARD", "reason": "$string:pasteboard_permission",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } },
+      { "name": "ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY", "reason": "$string:transfer_permission",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } },
+      { "name": "ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY", "reason": "$string:transfer_permission",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } },
+      { "name": "ohos.permission.READ_WRITE_DESKTOP_DIRECTORY", "reason": "$string:transfer_permission",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } }
+    ]
+  }
+}

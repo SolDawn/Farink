@@ -1,0 +1,97 @@
+name: Verify macOS (Apple Silicon)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      DESKTOP: apps/universal-desktop/src-tauri
+      MACOSX_DEPLOYMENT_TARGET: "13.3"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check the native toolchain and application version
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcrun --sdk macosx --show-sdk-version
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(node -p "require('./$DESKTOP/tauri.conf.json').version")"
+          cargo metadata --manifest-path "$DESKTOP/Cargo.toml" --locked --no-deps --format-version 1 \
+            | jq -e --arg v "$version" '.packages | any(.name == "farink" and .version == $v)'
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm test
+      - name: Test the shared SSH and SFTP core
+        run: cargo test --manifest-path farink-core/Cargo.toml --features ssh,sftp
+
+      # This runs the license check and builds frontendDist before tauri-build
+      # embeds it. No signing credentials or update endpoints are provided.
+      - name: Build the native app and disk image
+        run: npm run tauri:build -- --ci --bundles app,dmg -- --locked
+      - name: Test the desktop host with the native macOS integrations
+        run: cargo test --locked --manifest-path "$DESKTOP/Cargo.toml"
+
+      # A public repository's workflow artifacts may be downloaded by others.
+      # Keep both unnotarized packages on the runner and record only checksums.
+      - name: Verify the app archive and the mounted DMG
+        run: |
+          set -euo pipefail
+          bundle="$PWD/$DESKTOP/target/release/bundle"
+          app="$bundle/macos/Farink.app"
+          images=("$bundle"/dmg/Farink_*.dmg)
+          test "${#images[@]}" -eq 1
+          test -s "${images[0]}"
+          stage=$(mktemp -d "$RUNNER_TEMP/farink.XXXXXX")
+          cd "$stage"
+          archive="Farink_${APP_VERSION}_arm64.app.zip"
+          dmg=$(basename "${images[0]}")
+          ditto -c -k --keepParent --sequesterRsrc "$app" "$archive"
+          cp "${images[0]}" "$dmg"
+          shasum -a 256 "$archive" "$dmg" > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+
+          verify_app() {
+            local plist="$1/Contents/Info.plist" exe
+            plutil -lint "$plist"
+            test "$(plutil -extract CFBundleIdentifier raw "$plist")" = dev.farink.desktop
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$APP_VERSION"
+            exe=$(plutil -extract CFBundleExecutable raw "$plist")
+            test -x "$1/Contents/MacOS/$exe"
+            test "$(xcrun lipo -archs "$1/Contents/MacOS/$exe")" = arm64
+          }
+
+          ditto -x -k "$archive" extracted
+          verify_app "$stage/extracted/Farink.app"
+          hdiutil verify "$dmg"
+          mkdir "$stage/volume"
+          hdiutil attach -readonly -nobrowse -mountpoint "$stage/volume" "$dmg"
+          trap 'hdiutil detach "$stage/volume"' EXIT
+          verify_app "$stage/volume/Farink.app"
+          {
+            echo "### Farink $APP_VERSION for Apple Silicon"
+            echo "Build validation only. Developer ID signing and notarization have not been verified."
+            echo
+            sed 's/^/    /' SHA256SUMS.txt
+          } >> "$GITHUB_STEP_SUMMARY"
