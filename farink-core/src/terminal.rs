@@ -4,11 +4,10 @@ use std::time::Duration;
 use russh::{client, Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Error};
 
 pub fn client_config(keepalive: u32) -> Arc<client::Config> {
-    Arc::new(client::Config {
-        inactivity_timeout: None,
-        keepalive_interval: Some(Duration::from_secs(u64::from(keepalive.max(5)))),
-        ..Default::default()
-    })
+    let mut config = client::Config::default();
+    config.inactivity_timeout = None;
+    config.keepalive_interval = Some(Duration::from_secs(u64::from(keepalive.max(5))));
+    Arc::new(config)
 }
 
 fn startup_script(directory: Option<&str>, tmux_name: Option<&str>) -> Option<String> {

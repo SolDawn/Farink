@@ -223,11 +223,10 @@ fn last_sequence(events: &Value) -> u64 {
 }
 
 fn launch_server(mut server: TestServer, listener: TcpListener) -> tokio::task::JoinHandle<()> {
-    let config = Arc::new(server::Config {
-        keys: vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()],
-        auth_rejection_time: Duration::ZERO,
-        ..Default::default()
-    });
+    let mut settings = server::Config::default();
+    settings.keys = vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()];
+    settings.auth_rejection_time = Duration::ZERO;
+    let config = Arc::new(settings);
     tokio::spawn(async move { server.run_on_socket(config, &listener).await.unwrap(); })
 }
 
@@ -364,11 +363,10 @@ async fn password_terminal_over_real_ssh() {
     let service = TerminalService::new(dir.to_string_lossy().into_owned());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let server_config = Arc::new(server::Config {
-        keys: vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()],
-        auth_rejection_time: Duration::ZERO,
-        ..Default::default()
-    });
+    let mut settings = server::Config::default();
+    settings.keys = vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()];
+    settings.auth_rejection_time = Duration::ZERO;
+    let server_config = Arc::new(settings);
     let mut fixture = TestServer::default();
     let password_attempts = fixture.password_attempts.clone();
     let server = tokio::spawn(async move {

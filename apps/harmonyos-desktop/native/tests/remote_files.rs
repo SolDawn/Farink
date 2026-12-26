@@ -395,11 +395,10 @@ async fn remote_files_and_transfers_over_real_sftp() {
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let config = Arc::new(server::Config {
-        keys: vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()],
-        auth_rejection_time: Duration::ZERO,
-        ..Default::default()
-    });
+    let mut settings = server::Config::default();
+    settings.keys = vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()];
+    settings.auth_rejection_time = Duration::ZERO;
+    let config = Arc::new(settings);
     let server = tokio::spawn(async move { TestServer::default().run_on_socket(config, &listener).await.unwrap() });
 
     let connection = json!({

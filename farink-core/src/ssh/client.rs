@@ -534,14 +534,16 @@ async fn connect_one(
         Duration::from_secs(20),
         async {
             match via {
-                None => client::connect(config, (host, port), handler)
+                // Keep the large handshake future off the stack of the native
+                // request dispatcher, including in debug and emulator builds.
+                None => Box::pin(client::connect(config, (host, port), handler))
                     .await
                     .map_err(map_error),
                 Some((handle, hop)) => {
                     let stream = forward(handle, &host, port)
                         .await
                         .map_err(|error| error.behind(&jump::address(hop)))?;
-                    client::connect_stream(config, stream, handler)
+                    Box::pin(client::connect_stream(config, stream, handler))
                         .await
                         .map_err(map_error)
                 }

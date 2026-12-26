@@ -491,7 +491,8 @@ mod tests {
         assert_eq!(reply.first(), Some(&SIGN_RESPONSE));
         let mut reader = &reply[1..];
         let bytes = take_bytes(&mut reader).expect("signature field");
-        russh::keys::ssh_key::Signature::decode(&mut bytes.as_slice()).expect("signature wire")
+        let mut decoder = russh::keys::ssh_encoding::Decoder::new(bytes.as_slice()).expect("signature data");
+        russh::keys::ssh_key::Signature::decode(&mut decoder).expect("signature wire")
     }
 
     #[tokio::test]
