@@ -1167,5 +1167,5 @@ export default function App() {
 
 function TransferWarning({ workspaces, id }: { workspaces: ReturnType<typeof createTransferWorkspaces>; id: string }) {
   const count = useSyncExternalStore(workspaces.subscribe, () => workspaces.pendingCount(id));
-  return count > 0 ? <p role="alert" className="close-error">{tr("还有 {0} 个传输任务。断开会中断传输，目录和压缩任务需要重新开始。", count)}</p> : null;
+  return count > 0 ? <p role="alert" className="close-error">{tr("还有 {0} 个传输任务。断开会中断传输，合并覆盖目录和压缩任务需要重新开始。", count)}</p> : null;
 }

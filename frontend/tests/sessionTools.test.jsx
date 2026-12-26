@@ -104,6 +104,19 @@ test("typed host names track edits until customized and a blank name defaults to
   await waitFor(() => expect(onSave.mock.calls[0][0].name).toBe("changed.example.test"));
 });
 
+test("a repeat credential challenge after direct password login reports authentication failure", async () => {
+  invoke.mockResolvedValueOnce({ ok: false, secretKind: "password" });
+  const notify = vi.fn();
+  const { container } = render(<ConnectionEditor connection={null} connections={[]} groups={[]} onNotify={notify} />);
+  fireEvent.change(screen.getByPlaceholderText("192.168.1.10"), { target: { value: "demo.example.test" } });
+  fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "demo" } });
+  fireEvent.click(screen.getByRole("tab", { name: "密码" }));
+  fireEvent.change(container.querySelector('input[type="password"]'), { target: { value: "example" } });
+  fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
+  expect(await screen.findByText(/身份验证失败，请检查用户名和凭据/)).toBeTruthy();
+  expect(screen.queryByText(/缺少凭据/)).toBeNull();
+});
+
 test("a real connection test exposes progress and copies allowlisted fields only", async () => {
   let resolve;
   invoke.mockReturnValueOnce(new Promise((finish) => { resolve = finish; }));

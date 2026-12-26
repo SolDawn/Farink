@@ -431,6 +431,13 @@ export function ConnectionEditor({
       setDiagnosis({ state: "connecting" });
       const result = await invoke<ProbeResult>("test_connection", { connection: next, secret });
       if (result.secretKind) {
+        if (secret && !next.proxyJump) {
+          // After a rejected login the server may ask for the same secret again.
+          setDiagnosis({ state: "auth" });
+          setTestState("bad");
+          onNotify(tr("身份验证失败，请检查用户名和凭据。"), "error");
+          return;
+        }
         setDiagnosis({ state: "credentials" });
         onNotify(result.error ?? tr("需要输入密码或私钥口令"), "warn");
         return;
@@ -526,7 +533,7 @@ export function ConnectionEditor({
         <div className="modal-body" inert={testing}>
           {confirmDelete && connection && (
             <div className="settings-inline-actions">
-              <div>{tr("移除「")}{connection.name}{tr("」？将删除无依赖的 Farink 托管配置。外部连接和仍被引用的跳板机只会隐藏，可从首页恢复。除跳板机外，相关已记住的凭据将清除。")}{transfers > 0 && <>{tr("将中断")} {transfers} {tr("个传输任务，目录和压缩任务需要重新开始。")}</>}{!!unsavedFiles?.length && <>{tr("移除将放弃草稿。")}<UnsavedFiles paths={unsavedFiles} /></>}</div>
+              <div>{tr("移除「")}{connection.name}{tr("」？将删除无依赖的 Farink 托管配置。外部连接和仍被引用的跳板机只会隐藏，可从首页恢复。除跳板机外，相关已记住的凭据将清除。")}{transfers > 0 && <>{tr("将中断")} {transfers} {tr("个传输任务，合并覆盖目录和压缩任务需要重新开始。")}</>}{!!unsavedFiles?.length && <>{tr("移除将放弃草稿。")}<UnsavedFiles paths={unsavedFiles} /></>}</div>
               <button className="btn ghost small" type="button" onClick={() => setConfirmDelete(false)}>{tr("取消")}</button>
               <button className="btn danger small" type="button" disabled={saving}
                 onClick={async () => {
