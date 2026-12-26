@@ -59,10 +59,24 @@ jobs:
       - name: Build and sign the Windows x64 installer
         run: npm run tauri:build -- --bundles nsis -- --locked
         env:
+          FARINK_OFFICIAL_RELEASE: "1"
           FARINK_UPDATE_ENDPOINT: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/latest.json
           FARINK_UPDATE_PUBLIC_KEY: ${{ vars.FARINK_UPDATE_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Verify the public key, embedded endpoint and signed installer
+        shell: pwsh
+        env:
+          FARINK_UPDATE_PUBLIC_KEY: ${{ vars.FARINK_UPDATE_PUBLIC_KEY }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $release = 'apps/universal-desktop/src-tauri/target/release'
+          $binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$release/farink.exe"))
+          $endpoint = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/latest/download/latest.json"
+          if (!$binary.Contains($endpoint) -or !$binary.Contains($env:FARINK_UPDATE_PUBLIC_KEY.Trim())) {
+            throw "The Windows executable is missing its updater endpoint or public key"
+          }
+          cargo run --quiet --locked --manifest-path tools/verify-update/Cargo.toml -- "$release/bundle/nsis/Farink_${env:APP_VERSION}_x64-setup.exe" "$env:APP_VERSION"
       - name: Generate the updater manifest
         shell: pwsh
         env:

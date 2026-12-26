@@ -1,5 +1,24 @@
 export const RELEASE_NOTES = [
   {
+    version: "1.5.1",
+    english: {
+      summary: "More reliable Windows updates from GitHub Releases.",
+      changes: [
+        "Check at startup, hourly and when returning to the window or getting back online. Repeated focus changes are throttled.",
+        "Retry temporary network failures after 30 seconds, 2 minutes and 10 minutes. You can also check manually in Settings → About.",
+        "Windows builds include the update URL and verification key by default. Restart when prompted after the download is verified.",
+        "HarmonyOS PC updates continue to be managed by Huawei AppGallery."
+      ]
+    },
+    summary: "改进 Windows 在线更新和网络中断后的恢复。",
+    changes: [
+      "启动及每小时自动检查更新，切回窗口或恢复联网时也会检查，避免短时间内重复请求。",
+      "遇到临时网络故障，依次在 30 秒、2 分钟和 10 分钟后重试。也可以在「设置 → 关于」手动检查。",
+      "Windows 默认内置 GitHub 更新地址和验签公钥。下载完成并通过校验后会提示重启。",
+      "鸿蒙 PC 继续通过华为应用市场更新。"
+    ]
+  },
+  {
     version: "1.5.0",
     english: {
       summary: "Compare folders, reconnect to tmux and monitor multiple connected hosts in one view.",

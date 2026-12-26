@@ -14,6 +14,7 @@ jobs:
       DESKTOP: apps/universal-desktop/src-tauri
       MACOSX_DEPLOYMENT_TARGET: "13.3"
       CARGO_PROFILE_TEST_DEBUG: "0"
+      FARINK_UPDATE_DISABLED: "1"
     defaults:
       run:
         shell: bash
@@ -53,9 +54,8 @@ jobs:
       - name: Test the desktop host with the native macOS integrations
         run: cargo test --locked --manifest-path "$DESKTOP/Cargo.toml"
 
-      # A public repository's workflow artifacts may be downloaded by others.
-      # Keep both unnotarized packages on the runner and record only checksums.
       - name: Verify the app archive and the mounted DMG
+        id: verify
         run: |
           set -euo pipefail
           bundle="$PWD/$DESKTOP/target/release/bundle"
@@ -66,11 +66,10 @@ jobs:
           stage=$(mktemp -d "$RUNNER_TEMP/farink.XXXXXX")
           cd "$stage"
           archive="Farink_${APP_VERSION}_arm64.app.zip"
-          dmg=$(basename "${images[0]}")
+          dmg="Farink_${APP_VERSION}_macOS_arm64-unnotarized.dmg"
           ditto -c -k --keepParent --sequesterRsrc "$app" "$archive"
-          cp "${images[0]}" "$dmg"
-          shasum -a 256 "$archive" "$dmg" > SHA256SUMS.txt
-          shasum -a 256 -c SHA256SUMS.txt
+          mkdir upload
+          cp "${images[0]}" "upload/$dmg"
 
           verify_app() {
             local plist="$1/Contents/Info.plist" exe
@@ -84,14 +83,43 @@ jobs:
 
           ditto -x -k "$archive" extracted
           verify_app "$stage/extracted/Farink.app"
-          hdiutil verify "$dmg"
+          hdiutil verify "upload/$dmg"
           mkdir "$stage/volume"
-          hdiutil attach -readonly -nobrowse -mountpoint "$stage/volume" "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$stage/volume" "upload/$dmg"
           trap 'hdiutil detach "$stage/volume"' EXIT
           verify_app "$stage/volume/Farink.app"
+
+          # Only this directory becomes a downloadable Actions artifact.
+          cd "$stage/upload"
+          cp "$GITHUB_WORKSPACE/LICENSE" "$GITHUB_WORKSPACE/NOTICE" .
+          cp "$GITHUB_WORKSPACE/frontend/src/generated/desktop.txt" THIRD-PARTY-NOTICES.txt
+          test -s THIRD-PARTY-NOTICES.txt
+          cat > README.txt <<EOF
+          Farink $APP_VERSION · macOS 13.3+ · Apple Silicon (arm64)
+          $GITHUB_REPOSITORY @ $GITHUB_SHA
+
+          此 DMG 仅供构建验证。未使用 Apple Developer ID 签名，未经 Apple 公证。在线更新已关闭。
+          This verification build has no Developer ID signature or Apple notarization. Online updates are disabled.
+
+          解压后可在此目录运行以下命令校验文件。校验值仅用于检查文件完整性。
+          To verify file integrity, run this command in the extracted directory.
+          shasum -a 256 -c SHA256SUMS.txt
+          EOF
+          shasum -a 256 "$dmg" LICENSE NOTICE THIRD-PARTY-NOTICES.txt README.txt > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          echo "directory=$stage/upload" >> "$GITHUB_OUTPUT"
           {
             echo "### Farink $APP_VERSION for Apple Silicon"
-            echo "Build validation only. Developer ID signing and notarization have not been verified."
+            echo "Verification build only. No Developer ID signature or Apple notarization. Online updates are disabled."
             echo
             sed 's/^/    /' SHA256SUMS.txt
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the verified, unnotarized DMG and license notices
+        uses: actions/upload-artifact@v4
+        with:
+          name: Farink_${{ env.APP_VERSION }}_macOS_arm64-unnotarized
+          path: ${{ steps.verify.outputs.directory }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

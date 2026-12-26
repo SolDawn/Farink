@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import cli from "@tauri-apps/cli";
+import { updaterConfig } from "./updater-config.mjs";
 
 const workspace = new URL("../", import.meta.url);
 process.env.TAURI_APP_PATH = fileURLToPath(new URL("apps/universal-desktop/src-tauri", workspace));
@@ -8,26 +9,13 @@ process.env.TAURI_FRONTEND_PATH = fileURLToPath(workspace);
 try {
   const args = process.argv.slice(2);
   if (["dev", "build", "bundle"].includes(args[0])) {
-    const endpoint = process.env.FARINK_UPDATE_ENDPOINT?.trim();
-    const pubkey = process.env.FARINK_UPDATE_PUBLIC_KEY?.trim();
-    if (endpoint || pubkey) {
-      if (!endpoint || !pubkey) {
-        throw new Error("请同时配置 FARINK_UPDATE_ENDPOINT 和 FARINK_UPDATE_PUBLIC_KEY。");
-      }
-      const url = new URL(endpoint);
-      if (url.protocol !== "https:" || url.username || url.password || url.hash) {
-        throw new Error("更新清单须使用 HTTPS 地址，且不能包含登录信息或片段。");
-      }
-      const signingArtifacts = args[0] !== "dev";
-      if (signingArtifacts && !process.env.TAURI_SIGNING_PRIVATE_KEY?.trim()) {
-        throw new Error("生成在线更新安装包需要 TAURI_SIGNING_PRIVATE_KEY。");
-      }
-      const endOfOptions = args.indexOf("--");
-      args.splice(endOfOptions === -1 ? args.length : endOfOptions, 0, "--config", JSON.stringify({
-        bundle: { createUpdaterArtifacts: signingArtifacts },
-        plugins: { updater: { pubkey, endpoints: [url.href], requireSignedVersion: true, windows: { installMode: "passive" } } },
-      }));
-    }
+    const end = args.indexOf("--");
+    const options = args.slice(1, end === -1 ? undefined : end);
+    const flag = options.findIndex((v) => v === "--target" || v === "-t");
+    const target = flag < 0 ? options.find((v) => v.startsWith("--target="))?.slice(9) : options[flag + 1];
+    const platform = target ? (target.includes("-windows-") ? "win32" : "other") : process.platform;
+    const config = updaterConfig(args[0], platform, process.env);
+    args.splice(end === -1 ? args.length : end, 0, "--config", JSON.stringify(config));
   }
   await cli.run(args, "npm run tauri");
 } catch (error) {

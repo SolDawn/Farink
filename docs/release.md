@@ -10,7 +10,7 @@
 
 1. 将该版本的用户可见变更整理到 [CHANGELOG.md](../CHANGELOG.md)，并在 [应用内更新日志](../frontend/src/lib/releaseNotes.ts) 中增加对应版本。
 2. 同步根目录 `package.json` 和 `package-lock.json` 的应用版本。通用桌面端同步 `tauri.conf.json`、`Cargo.toml` 与 `Cargo.lock` 中的 Farink 版本。更改后更新对应锁文件并检查差异。
-3. HarmonyOS PC 同步 [AppScope/app.json5](../apps/harmonyos-desktop/AppScope/app.json5) 的 `versionName` 和两份 `oh-package.json5`（工程和 `entry` 模块）的应用版本。将 `versionCode` 提高到超过该应用已发布的最高值。例如从 `1.4.0 (10400)` 升到 `1.4.1 (10401)` 或 `1.5.0 (10500)`。Rust 核心和桥接库有各自的包版本。
+3. HarmonyOS PC 同步 [AppScope/app.json5](../apps/harmonyos-desktop/AppScope/app.json5) 的 `versionName` 和两份 `oh-package.json5`（工程和 `entry` 模块）的应用版本。将 `versionCode` 提高到超过该应用已发布的最高值。例如从 `1.5.0 (10500)` 升到 `1.5.1 (10501)`。Rust 核心和桥接库有各自的包版本。
 4. 更新[中文首页](../README.md)和[英文首页](README.en.md)的版本徽章、更新摘要及日志链接。检查各平台的实际发布状态，确保安装说明指向用户能获取的版本。
 
 ## Windows
@@ -24,6 +24,8 @@ npm run tauri:build -- --bundles nsis -- --locked
 
 NSIS `-setup.exe` 位于 `apps/universal-desktop/src-tauri/target/release/bundle/nsis/`。发布前测试全新安装、覆盖安装、带运行中会话的退出、卸载及可选数据清理。当前配置不含 Windows 代码签名，系统可能显示 SmartScreen 提示。Windows 代码签名与 Tauri 更新签名需要分别配置。 [Tauri Windows 签名](https://v2.tauri.app/distribute/sign/windows/)
 
+**本地构建默认接收 Farink 官方更新。** 安装程序内置 GitHub 更新清单地址和验签公钥。接收更新无需私钥，发布签名更新时才需要私钥。如果需要保留自己的修改，请在打包前[关闭官方更新或配置独立渠道](#桌面在线更新)，以免日后升级时被官方版本覆盖。
+
 ## macOS
 
 在 Mac 或 macOS 构建机上运行。`tauri.conf.json` 的 `bundle.macOS.minimumSystemVersion` 为 13.3。
@@ -33,7 +35,9 @@ npm ci
 npm run tauri:build -- --bundles app,dmg -- --locked
 ```
 
-同时发布 Apple Silicon 和 Intel 通用包时，安装两个 Rust 目标并在 Tauri 参数中添加 `--target universal-apple-darwin`。当前配置不含签名和公证。直接分发前配置 Developer ID 签名与 Apple 公证，并在真实设备上验证安装、升级和钥匙串访问。 [macOS 构建说明](../apps/universal-desktop/README.md#macos) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/)
+维护者可手动运行 [Verify macOS](https://github.com/SolDawn/Farink/actions/workflows/macos.yml)。它会在 Apple Silicon 上构建应用和 DMG，运行桌面集成测试，并挂载镜像核对版本和架构。成功后可从该次运行的 **Artifacts** 下载 `Farink_<版本>_macOS_arm64-unnotarized`，解压后运行 `shasum -a 256 -c SHA256SUMS.txt` 检查文件完整性。
+
+此 DMG **仅供验证**，保留 14 天，在线更新已关闭。它未使用 Apple Developer ID 签名、未经公证，不进入 GitHub Releases 或官方更新清单。正式分发前需要完成签名、公证和真机回归，验证安装、升级和钥匙串访问。若需构建 Apple Silicon 和 Intel 通用包，安装两个 Rust 目标并在 Tauri 参数中添加 `--target universal-apple-darwin`。 [macOS 构建说明](../apps/universal-desktop/README.md#macos) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/)
 
 ## HarmonyOS PC
 
@@ -55,21 +59,32 @@ npm run harmonyos:build
 
 ## 桌面在线更新
 
-Windows 和 macOS 由 Tauri Updater 检查更新。带更新配置的发行版启动时检查一次，运行期间每四小时再检查。新版会自动下载，校验通过后必须重启安装。旧版记录的跳过版本和关闭更新偏好会被清除。
+Windows x64 只从 GitHub Releases 获取官方更新。客户端通过 Tauri Updater 读取固定地址 [latest.json](https://github.com/SolDawn/Farink/releases/latest/download/latest.json)，比较版本并下载对应安装包，校验签名和签名中的版本后提示重启。1.5.1 启动时检查，之后每小时检查，也支持回到窗口时检查和网络故障重试。具体时机见[更新说明](usage.md#软件更新)。Gitee 只同步源码。
 
 ### GitHub Releases
 
-Windows 和 macOS 安装包通过 GitHub Releases 发布。Gitee 只同步代码。
+#### 首次配置
 
-Windows x64 使用仓库的 **Windows release** 工作流。更新清单固定在当前 GitHub 仓库的 `/releases/latest/download/latest.json`。版本号同步后，从 `main` 手动运行工作流，或对已合入 `main` 的提交推送匹配版本的 `vX.Y.Z` 标签。工作流运行前端测试，将当前版本的更新日志写入清单与草稿说明，上传 NSIS 安装包、更新签名、清单和 `SHA256SUMS.txt`。手动补充其他平台的附件或重新生成多平台清单后，也要更新校验值。只验证构建时，可关闭 `create_draft`，直接下载工作流产物。 [发布工作流](../.github/workflows/release-windows.yml)
+官方地址和公钥见 [tauri.windows.conf.json](../apps/universal-desktop/src-tauri/tauri.windows.conf.json)。在 GitHub 仓库的 Actions Variables 中设置 `FARINK_UPDATE_PUBLIC_KEY`，内容应与该文件中的 `pubkey` 一致。在 Actions Secrets 中保存 `TAURI_SIGNING_PRIVATE_KEY`，私钥有口令时另设 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。持续更新应沿用已安装客户端信任的密钥。不要将私钥或口令写入仓库。 [Tauri 更新签名](https://v2.tauri.app/plugin/updater/#signing-updates)
 
-首次配置时，在仓库的 Actions Variables 中设置 `FARINK_UPDATE_PUBLIC_KEY`，在 Actions Secrets 中设置 `TAURI_SIGNING_PRIVATE_KEY`，私钥有口令时再设置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。持续更新应沿用同一套更新签名密钥。 [Tauri 更新签名](https://v2.tauri.app/plugin/updater/#signing-updates)
+#### 发布 Windows x64
 
-验收安装包后发布 Release 草稿。GitHub 仓库公开后，客户端就可以匿名读取已发布的稳定版附件，更新地址无需改变。现有无更新配置的安装版需要手动安装一次带更新配置的版本。从该版本开始，用更高版本验证检查、下载、提示重启、安装和启动。 [GitHub 最新发行附件链接](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
+1. **启动构建。** 完成[版本准备](#准备版本)，将提交合入 `main`，再推送与版本匹配的 `vX.Y.Z` 标签。也可从 `main` 手动运行 [Windows release](../.github/workflows/release-windows.yml)。仅验证构建时关闭 `create_draft`，从 Actions 下载产物。
+2. **核对签名。** 工作流检查版本、运行测试，并设置 `FARINK_OFFICIAL_RELEASE=1`。若签名密钥缺失、在线更新被禁用、更新地址或公钥与官方配置不符，构建将失败。打包后检查 `farink.exe` 中的更新地址和公钥，再用 [verify-update](../tools/verify-update/Cargo.toml) 验证安装包签名和版本。
+3. **检查草稿。** 工作流从更新日志提取当前版本说明，生成清单和校验值。核对 Release 草稿中的五个附件，包括 `Farink_X.Y.Z_x64-setup.exe`、对应的 `.exe.sig`、`latest.json`、`SHA256SUMS.txt` 和 `THIRD-PARTY-NOTICES.txt`。清单中的 `windows-x86_64` 应指向同一标签的安装包。
+4. **正式发布。** 验收安装包后，在 GitHub 上将草稿发布为稳定版，确认它是 **Latest**。只有完成这一步，客户端才能从[最新发行附件链接](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)读到新的清单。
+5. **验证旧版升级。** 在未登录环境下载清单，核对版本、地址和签名，按清单下载安装包并复核校验值。在官方 Windows 1.5.0 上点击「设置 → 关于 → 检查更新」或彻底退出后重启，验证下载、提示、草稿和传输保护、安装及重新启动。没有更新配置的旧版需先手动覆盖安装一次。
 
 ### 手动构建和发布
 
-默认配置的清单地址和公钥为空，本地普通构建适合手动安装。手动构建带在线更新的安装包时，设置下表变量。
+使用仓库的 [Tauri 构建脚本](../tools/tauri.mjs) 时，[更新配置](../tools/updater-config.mjs)会根据目标平台和命令选择默认设置。Windows 发行构建默认接收官方更新。`npm run tauri:dev` 和 macOS 构建默认关闭在线更新。若希望本次 Windows 构建关闭在线更新，可在单独的 PowerShell 窗口中执行以下命令，完成后关闭该窗口。
+
+```powershell
+$env:FARINK_UPDATE_DISABLED = "1"
+npm run tauri:build -- --bundles nsis -- --locked
+```
+
+若自行维护更新渠道，请在未设置 `FARINK_UPDATE_DISABLED=1` 的构建环境中同时指定自己的清单地址和公钥。使用自定义配置打包时，还须提供匹配的签名私钥。官方发布工作流会强制核对官方配置，独立发行时请同步调整工作流。
 
 | 变量 | 用途 |
 | --- | --- |
@@ -78,13 +93,14 @@ Windows x64 使用仓库的 **Windows release** 工作流。更新清单固定�
 | `TAURI_SIGNING_PRIVATE_KEY` | Tauri 更新签名私钥，由受保护的构建环境提供 |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 签名私钥设置口令时使用 |
 
-构建会生成各平台的更新包和 `.sig`，macOS 更新包为 `.app.tar.gz`。先上传更新包，再用当前版本生成的签名生成清单。下例中的版本、域名和文件需要替换成实际发布值。
+发布者可在签名构建完成后运行以下命令，先验证安装包和同目录下的 `.exe.sig`，再生成更新清单。运行验签工具需要环境变量 `FARINK_UPDATE_PUBLIC_KEY`。下例以 Windows x64 为例，请替换版本、安装包路径和下载地址。
 
 ```sh
-npm run --silent update:manifest -- 1.0.0 windows-x86_64 https://example.com/Farink_1.0.0_x64-setup.exe path/to/Farink_1.0.0_x64-setup.exe.sig > latest.json
+cargo run --quiet --locked --manifest-path tools/verify-update/Cargo.toml -- path/to/Farink_1.5.1_x64-setup.exe 1.5.1
+npm run --silent update:manifest -- 1.5.1 windows-x86_64 https://example.com/Farink_1.5.1_x64-setup.exe path/to/Farink_1.5.1_x64-setup.exe.sig > latest.json
 ```
 
-脚本支持重复传入「平台、更新包 URL、签名路径」三元组。以 UTF-8 发布 `latest.json`，再从已安装的旧版测试检查、下载、提示重启、安装和启动。更新签名和各系统的安装包代码签名分别配置。
+脚本支持重复传入「平台、更新包 URL、签名路径」三元组。先上传更新包，确认可下载后再以 UTF-8 发布 `latest.json`。用已安装的旧版测试完整升级流程。更新签名和各系统的安装包代码签名分别配置。
 
 ## 公开仓库和发布前核对
 

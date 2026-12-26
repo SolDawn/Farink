@@ -1,0 +1,10 @@
+{
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/SolDawn/Farink/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3Q0U4MkM5ODY5MjNGM0EKUldRNlA1S0d5WUxPTi9pRnFlZEdaRUV2RlZiZ0FIa29xTThpSXp5R3MyRmF5WDdqaDBoa2RWUmIK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

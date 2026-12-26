@@ -18,7 +18,11 @@ interface Progress {
   total: number | null;
 }
 
-export const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
+export const UPDATE_INTERVAL_MS = 60 * 60 * 1000;
+const RESUME_INTERVAL_MS = 5 * 60 * 1000;
+const ONLINE_RETRY_MS = 10 * 1000;
+const RETRY_DELAYS_MS = [30 * 1000, 2 * 60 * 1000, 10 * 60 * 1000];
+type CheckTrigger = "timer" | "resume" | "online" | "manual";
 
 type UpdateDownload =
   | { status: "ready"; release: Release }
@@ -33,22 +37,31 @@ export function useDesktopUpdate() {
   const [update, setUpdate] = useState<UpdateDownload | null>(null);
   const [checking, setChecking] = useState(false);
   const [lastCheck, setLastCheck] = useState(0);
-  const alive = useRef(false);
-  const busy = useRef(false);
-  const ready = useRef(false);
+  const schedule = useRef({
+    active: false, busy: false, stopped: false,
+    timer: 0, finishedAt: 0, retries: 0,
+  });
 
-  const check = useCallback(async () => {
-    if (!alive.current || busy.current || ready.current) return;
-    busy.current = true;
+  const request = useCallback(async function run(trigger: CheckTrigger): Promise<void> {
+    const state = schedule.current;
+    if (!state.active || state.busy || state.stopped) return;
+    if (trigger === "resume" || trigger === "online") {
+      const throttle = trigger === "online" && state.retries > 0 ? ONLINE_RETRY_MS : RESUME_INTERVAL_MS;
+      if (Date.now() - state.finishedAt < throttle) return;
+    }
+    window.clearTimeout(state.timer);
+    if (trigger === "manual") state.retries = 0;
+    state.busy = true;
     setChecking(true);
     let release: Release | null = null;
+    let retryable = false;
     try {
       const configured = await invoke<boolean>("update_enabled");
-      if (!alive.current) return;
+      if (!state.active) return;
       setEnabled(configured);
-      if (!configured) { setUpdate(null); return; }
+      if (!configured) { state.stopped = true; setUpdate(null); return; }
       release = await invoke<Release | null>("check_update");
-      if (!alive.current) return;
+      if (!state.active) return;
       setLastCheck(Date.now());
       if (!release) { setUpdate(null); return; }
       setUpdate({ status: "downloading", release, progress: null });
@@ -56,35 +69,57 @@ export function useDesktopUpdate() {
       await invoke("download_update", {
         version: release.version,
         onProgress: new Channel<Progress>((progress) => {
-          if (!alive.current) return;
+          if (!state.active) return;
           const elapsed = performance.now() - started;
           const rate = elapsed >= 500 ? progress.received * 1000 / elapsed : undefined;
           setUpdate((current) => current?.status === "downloading" && current.release === release
             ? { ...current, progress, rate } : current);
         }),
       });
-      if (!alive.current) return;
-      ready.current = true;
+      if (!state.active) return;
+      state.stopped = true;
       setUpdate({ status: "ready", release });
     } catch (failure) {
-      if (alive.current) {
+      if (state.active) {
+        retryable = typeof failure === "object" && failure !== null &&
+          "retryable" in failure && failure.retryable === true;
         setUpdate({ status: "failed", release, error: errorMessage(failure) });
       }
     } finally {
-      busy.current = false;
-      if (alive.current) setChecking(false);
+      state.busy = false;
+      if (state.active) setChecking(false);
+      if (state.active && !state.stopped) {
+        state.finishedAt = Date.now();
+        // A single timer covers both periodic checks and retries. Each retry
+        // fetches a fresh manifest in case the release has been replaced.
+        const delay = retryable ? RETRY_DELAYS_MS[state.retries] : undefined;
+        state.retries = delay === undefined ? 0 : state.retries + 1;
+        state.timer = window.setTimeout(() => void run("timer"), delay ?? UPDATE_INTERVAL_MS);
+      }
     }
   }, []);
+  const check = useCallback(() => request("manual"), [request]);
 
   useEffect(() => {
     if (!isTauri || isHarmony) { setEnabled(false); return; }
-    alive.current = true;
+    const state = schedule.current;
+    state.active = true;
     // Preferences from older releases must never suppress a required update.
     for (const name of ["skip", "check", "download"]) writePreference("farink.updates." + name, null);
-    void check();
-    const timer = window.setInterval(check, UPDATE_INTERVAL_MS);
-    return () => { alive.current = false; window.clearInterval(timer); };
-  }, [check]);
+    const resume = () => { if (!document.hidden) void request("resume"); };
+    const online = () => void request("online");
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", online);
+    void request("timer");
+    return () => {
+      state.active = false;
+      window.clearTimeout(state.timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", online);
+    };
+  }, [request]);
 
   return { update, checking, enabled, lastCheck, check };
 }

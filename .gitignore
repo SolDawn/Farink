@@ -26,6 +26,7 @@ agconnect-services.json
 /apps/universal-desktop/src-tauri/target/
 /apps/universal-desktop/src-tauri/gen/
 /farink-core/target/
+/tools/verify-update/target/
 /farink-core/Cargo.lock
 /apps/harmonyos-desktop/.hvigor/
 /apps/harmonyos-desktop/.idea/

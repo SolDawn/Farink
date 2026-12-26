@@ -4,7 +4,7 @@
   <p><strong>A local-first desktop SSH client with a terminal, SFTP, remote editing and host monitoring.</strong></p>
   <p><strong>Now on Huawei AppGallery for HarmonyOS PC</strong> · Search for <code>Farink</code> on your computer</p>
   <p>
-    <a href="../CHANGELOG.md#150"><img alt="Version 1.5.0" src="https://img.shields.io/badge/version-1.5.0-2563eb?style=flat-square"></a>
+    <a href="../CHANGELOG.md#151"><img alt="Version 1.5.1" src="https://img.shields.io/badge/version-1.5.1-2563eb?style=flat-square"></a>
     <a href="../LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-16805e?style=flat-square"></a>
     <a href="https://github.com/SolDawn/Farink/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SolDawn/Farink/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   </p>
@@ -26,12 +26,12 @@ Connect to your own SSH server without a Farink account. Edit a remote configura
 | Platform | Install | Update |
 | --- | --- | --- |
 | **HarmonyOS PC 6.0+** | Open **Huawei AppGallery** on a HarmonyOS PC or 2-in-1, search for **Farink** and select **Install**. | AppGallery manages updates. The HarmonyOS app does not check GitHub for updates. |
-| Windows x64 | [Download for Windows](https://github.com/SolDawn/Farink/releases/download/v1.5.0/Farink_1.5.0_x64-setup.exe) · [Release and checksums](https://github.com/SolDawn/Farink/releases/tag/v1.5.0) | Builds with online updates download and verify new releases automatically. Restart to install when prompted. For other builds, run the new installer manually. |
-| macOS 13.3+ | [Build from source](../apps/universal-desktop/README.md#macos). Signing, notarization and hardware testing are pending. | Pull the latest source and rebuild. |
+| Windows x64 | [Download for Windows](https://github.com/SolDawn/Farink/releases/download/v1.5.1/Farink_1.5.1_x64-setup.exe) · [Release and checksums](https://github.com/SolDawn/Farink/releases/tag/v1.5.1) | Farink downloads updates from GitHub Releases and verifies their signatures automatically. Restart to install when prompted. |
+| macOS 13.3+ | [Build from source](../apps/universal-desktop/README.md#macos). [Apple Silicon verification DMGs](../apps/universal-desktop/README.md#apple-silicon-构建验证) are available only as GitHub Actions artifacts for 14 days. They lack Developer ID signing and notarization. | Online updates are off by default. Pull the latest source and rebuild. |
 
-**New in 1.5.0** — Reconnect to tmux, compare folders before syncing and monitor multiple hosts with GPU and Ascend NPU metrics. Release dates vary by platform. Check AppGallery for the current HarmonyOS version. [Full changelog](../CHANGELOG.md#150)
+**Upgrading from Windows 1.5.0?** Choose **Settings → About → Check for updates**, or quit Farink completely and reopen it. If your older build only links to GitHub Releases, run the installer above once over your existing installation. Save your edits and finish transfers before restarting. Restarting disconnects SSH sessions and tunnels.
 
-Find the installed version and changelog under **Settings → About**. Save your edits and finish transfers before updating. Restarting disconnects SSH sessions and tunnels. [Update guide](usage.md#软件更新)
+**New in 1.5.1** · Windows checks for updates on startup and hourly thereafter. Returning to the window or going back online can trigger a check, with a cooldown to prevent repeated requests. Farink retries checks and downloads after temporary network failures. Check AppGallery for the current HarmonyOS version. [Update guide](usage.md#软件更新) · [Full changelog](../CHANGELOG.md#151)
 
 ## First connection
 
@@ -86,7 +86,7 @@ npm ci
 npm run tauri:dev
 ```
 
-`npm run dev` starts the web UI alone. SSH connections, native file access and system credentials require a desktop host.
+`npm run dev` starts the web UI alone. SSH connections, native file access and system credentials require a desktop host. Development mode disables updates by default. Self-built Windows installers receive official updates by default without a private key. If you maintain a fork, set `FARINK_UPDATE_DISABLED=1` at build time or [configure your own channel](release.md#桌面在线更新).
 
 **Tests and builds**
 
