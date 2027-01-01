@@ -1,4 +1,4 @@
-import { UIAbility, wantAgent } from '@kit.AbilityKit';
+import { UIAbility, Want, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -12,6 +12,17 @@ export default class EntryAbility extends UIAbility {
   private backgroundRunning = false;
   private wantsBackgroundTask = false;
   private backgroundOperation: Promise<void> = Promise.resolve();
+
+  onCreate(want: Want): void {
+    this.onNewWant(want);
+  }
+
+  onNewWant(want: Want): void {
+    const action = want.parameters?.farinkPage;
+    if (action === 'overview' || action === 'connections' || action === 'transfers' || action === 'settings') {
+      AppStorage.setOrCreate('farinkPage', action);
+    }
+  }
 
   onForeground(): void {
     TransferActivity.onChange = undefined;
@@ -63,6 +74,11 @@ export default class EntryAbility extends UIAbility {
 
   async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
     try {
+      try {
+        await windowStage.setWindowRectAutoSave(true);
+      } catch (error) {
+        console.warn('Farink window placement: ' + (error as Error).message);
+      }
       await windowStage.loadContent('pages/Index');
       const mainWindow = windowStage.getMainWindowSync();
       try {

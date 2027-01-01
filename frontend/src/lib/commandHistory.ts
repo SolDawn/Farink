@@ -3,6 +3,7 @@
 interface CompletionEntry {
   command: string;
   updatedAt: number;
+  uses?:number;
   manual?: true;
 }
 
@@ -347,7 +348,7 @@ function loadEntries(hostKey: string): CompletionEntry[] {
           if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) continue;
           const command = completionText(entry.command, entry.manual === true);
           if (!command) continue;
-          entries.push({ command, updatedAt, manual: entry.manual === true ? true : undefined });
+          entries.push({ command, updatedAt, ...(Number.isSafeInteger(entry.uses)&&entry.uses>0?{uses:entry.uses}:{}), manual: entry.manual === true ? true : undefined });
         }
         entries = limitLearned(entries);
         if (entries.length !== parsed.length) save(hostKey, entries);
@@ -421,7 +422,7 @@ export function recordCommand(hostKey: string, raw: string, succeeded = false) {
   if (seen.delete(command)) savePending(hostKey, seen);
 
   const next = limitLearned([
-    { command, updatedAt: Date.now() },
+    { command, updatedAt: Date.now(), uses:(entries.find(x=>x.command===command)?.uses??(succeeded?0:1))+1 },
     ...entries.filter((entry) => entry.command !== command),
   ]);
   try {
@@ -432,6 +433,10 @@ export function recordCommand(hostKey: string, raw: string, succeeded = false) {
 }
 
 /** Prefix matches, with manual and learned commands ahead of built-in suggestions. */
+export function suggestionSource(host:string,command:string){
+  const x=loadEntries(ALL_CONNECTIONS).find(v=>v.command===command)??loadEntries(host).find(v=>v.command===command);
+  return !x?"Built-in":x.manual?"Custom":"History"+(x.uses?" ×"+x.uses:"");
+}
 export function suggestCommands(hostKey: string, input: string): string[] {
   if (!input || input.startsWith(" ") || input.length >= COMPLETION_COMMAND_LIMIT ||
       isDangerousCommand(input)) return [];

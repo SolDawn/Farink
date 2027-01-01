@@ -1,3 +1,4 @@
+import {favorite,tx} from "./ConsoleTools";
 import { tr } from "../lib/i18n.ts";
 import { notifyLongCommand } from "../lib/systemNotifications";
 import { useEffect, useRef, useState } from "react";
@@ -153,7 +154,7 @@ export function useCommandRecords(enabled: boolean) {
           output: "", truncated: false,
         };
         capture.current = { record, started: performance.now() };
-        const preview = { ...record };
+        const preview = { ...record,startedAt:performance.now() };
         setRecords((current) => [preview, ...current.slice(0, MAX_RECORDS - 1)]);
 
         // The callback runs after xterm parses the preceding prompt and echo.
@@ -164,7 +165,10 @@ export function useCommandRecords(enabled: boolean) {
         term.write("", () => {
           if (!alive.current || id <= sequence.current - MAX_RECORDS) return;
           const position = term.registerMarker();
-          if (position) markers.current.set(id, position);
+          if (position) {
+            markers.current.set(id, position);
+            term.registerDecoration?.({marker:position,overviewRulerOptions:{color:"#5a9fea",position:"left"}});
+          }
         });
       }
     });
@@ -193,19 +197,38 @@ export function useCommandRecords(enabled: boolean) {
   return { records, status, startSession, write, endSession, jump, hasActiveHook, sendCommand };
 }
 
+export function Elapsed({record}:{record:CommandRecord}){
+  const [,tick]=useState(0);
+  useEffect(()=>{
+    if(record.state!=="running")return;
+    const timer=setInterval(()=>tick(n=>n+1),1000);
+    return ()=>clearInterval(timer);
+  },[record.state]);
+  const ms=record.duration??(record.startedAt?performance.now()-record.startedAt:null);
+  return ms===null?null:<>{(ms/1000).toFixed(1)}s</>
+}
 export function CommandRecordsPanel({
+  onRun,
   records,
   status,
   onJump,
   onClose,
   onNotify,
 }: {
+  onRun?:(s:string)=>void;
   records: CommandRecord[];
   status: HookStatus;
   onJump: (id: number) => boolean;
   onClose: () => void;
   onNotify: (message: string, level?: ToastLevel) => void;
 }) {
+  const [expanded,setExpanded]=useState<number[]>([]);
+  const [position,setPosition]=useState<number|null>(null);
+  const move=(step:number)=>{
+    const index=records.findIndex(r=>r.id===position);
+    const item=records[index<0?0:index+step];
+    if(item){setPosition(item.id);onJump(item.id)}
+  };
   const copy = (record: CommandRecord) => {
     const output = plainCommandOutput(record.output);
     if (!output) {
@@ -221,6 +244,7 @@ export function CommandRecordsPanel({
     <section className="term-command-records" aria-label={tr("本次会话的命令记录")}>
       <header className="term-blocks-head">
         <h2>{tr("命令记录")}</h2>
+        <button onClick={()=>move(1)}>↑</button><button onClick={()=>move(-1)}>↓</button>
         <button className="icon-btn small" type="button" aria-label={tr("收起命令记录")} onClick={onClose}>
           <Icon name="chevronDown" size={15} />
         </button>
@@ -240,8 +264,16 @@ export function CommandRecordsPanel({
                   <div className="term-command-meta">
                     <span className={record.code === 0 ? "is-ok" : record.code ? "is-error" : ""}>{state}</span>
                     {record.duration !== null && <span>{(record.duration / 1000).toFixed(1)} {tr("秒")}</span>}
+                    {record.state==="running"&&<Elapsed record={record}/>}
+                    {record.output&&<button onClick={()=>setExpanded(ids=>ids.includes(record.id)?ids.filter(id=>id!==record.id):[...ids,record.id])}>{expanded.includes(record.id)?"▾":"▸"} {tx("输出","Output")}</button>}
+                    {record.command&&<>
+                      <button onClick={()=>void writeText(record.command!).catch(()=>onNotify(tx("复制失败","Copy failed")))}>{tx("复制","Copy")}</button>
+                      <button onClick={()=>onNotify(favorite(record.command!))}>☆</button>
+                      {onRun&&<button disabled={record.state==="running"} onClick={()=>onRun(record.command!)}>{tx("再次运行","Run again")}</button>}
+                    </>}
                     {record.truncated && <span>{tr("输出已截断")}</span>}
                   </div>
+                  {expanded.includes(record.id)&&<pre>{plainCommandOutput(record.output)}</pre>}
                 </div>
                 <button
                   className="icon-btn small"

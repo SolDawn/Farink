@@ -15,6 +15,7 @@ export interface CommandRecord {
   id: number;
   command: string | null;
   state: "running" | "finished" | "ended";
+  startedAt?: number;
   duration: number | null;
   code: number | null;
   output: string;

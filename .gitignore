@@ -42,3 +42,4 @@ agconnect-services.json
 .screenshots
 .trae-html-share-packages
 tauri-dev.log
+/apps/harmonyos-desktop/.sign/

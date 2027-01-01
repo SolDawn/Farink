@@ -1,6 +1,8 @@
 pub mod models;
 #[cfg(feature = "terminal")]
 pub mod monitor;
+#[cfg(feature = "terminal")]
+pub mod operations;
 #[cfg(feature = "sftp")]
 pub mod remote_fs;
 #[cfg(feature = "terminal")]

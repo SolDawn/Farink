@@ -196,10 +196,12 @@ function TransferQueue({
   );
 }
 
-export function TransferQueueMenu({ workspaces, preferredId, titleBar = false }: {
+export function TransferQueueMenu({ workspaces, preferredId, openRequest, onOpened, titleBar = false }: {
   workspaces: TransferWorkspaces;
   preferredId: string;
   titleBar?: boolean;
+  openRequest?: boolean;
+  onOpened?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState("");
@@ -214,6 +216,13 @@ export function TransferQueueMenu({ workspaces, preferredId, titleBar = false }:
   const { running, waiting, done, failed, badge } = summarizeTransfers(allTasks);
   const label = [tr("传输队列"), running && tr("{0} 项进行中", running), waiting && tr("{0} 项待处理", waiting),
     done && tr("{0} 项完成", done), failed && tr("{0} 项失败", failed)].filter(Boolean).join(" · ");
+
+  useEffect(() => {
+    if (!openRequest) return;
+    setSelectedId(hosts.find((host) => host.queue().tasks.length)?.id ?? "");
+    setOpen(true);
+    onOpened?.();
+  }, [openRequest]);
 
   const close = () => {
     setOpen(false);
@@ -233,7 +242,7 @@ export function TransferQueueMenu({ workspaces, preferredId, titleBar = false }:
     return () => window.removeEventListener("pointerdown", dismiss);
   }, [open]);
 
-  if (titleBar && !allTasks.length) return null;
+  if (titleBar && !allTasks.length && !open) return null;
 
   return (
     <div className="ws-transfer-control" ref={control} onBlur={(event) => {

@@ -1,0 +1,26 @@
+.term-command-meta button,.term-blocks-head button,.history-line{color:inherit;background:transparent;border:0;cursor:pointer;border-radius:4px;padding:3px;flex:none}
+.history-line:hover,.term-command-meta button:hover,.term-blocks-head button:hover,.term-search-case[aria-pressed=true]{background:var(--bg-hover);color:var(--accent)}
+.console-bar .bad,.tab-signal[data-state="✕"]{color:#ef6262}
+.console-bar .good,.tab-signal[data-state="✓"]{color:#24b788}
+.tab-signal{font-size:10px;color:var(--accent)}
+.term-write-error{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;color:var(--amber);background:var(--bg-soft);font:12px var(--sans)}
+.console-return{position:absolute;bottom:37px;left:50%;transform:translateX(-50%);border:1px solid var(--line-soft);background:var(--bg-soft);color:var(--accent);border-radius:16px;padding:5px 12px;cursor:pointer;z-index:4}
+.console-modal{width:min(520px,92vw);max-height:85vh}
+.console-modal .modal-body{overflow:auto}
+.console-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.console-fields label{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:4px}
+.console-fields input[type=range]{width:50%}
+.console-fields select{color:var(--text);background:var(--bg-soft);border:1px solid var(--line-soft);padding:4px}
+.console-modal pre,.term-command-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:36vh;overflow:auto;padding:9px;background:var(--bg-hard);font:12px/1.55 Consolas,monospace}
+.history-line{display:block;text-align:left;overflow-wrap:anywhere;width:100%;padding:7px;font-family:monospace}
+.term-command-meta{flex-wrap:wrap}
+.term-suggest-item small{margin-left:auto;opacity:.68}
+.term-host .xterm .xterm-viewport{background:transparent!important}
+.term-pane.quad{border:1px solid var(--line-soft)}
+.term-pane.quad:focus-within{border-color:var(--accent)}
+.session-host.tile{position:fixed;overflow:hidden;border:1px solid var(--line-soft)}
+.tile .ws-head{height:38px;min-height:38px;padding:0 8px}
+.tile .ws-meta,.tile .ws-panel-toggles,.tile .ws-views,.tile .ws-live,.tile .ws-directory-slot,.tile .ws-retry{display:none}
+.tile .ws-body{display:flex}
+.tile .term-panel{flex:1;min-width:0}
+.tile:focus-within{border-color:var(--accent)}

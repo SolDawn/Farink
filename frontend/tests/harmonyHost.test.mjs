@@ -12,7 +12,7 @@ const source = ets("TransferActivity").replace("export class", "class") + "\n" +
   page.slice(page.indexOf("class TerminalBridge {"), page.indexOf("function resourceResponse("));
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 function host(request, runJavaScript, fileIo = {}, permissions = {}, notifications = {}) {
-  const create = new Function("TerminalService", "BackgroundWindow", "picker", "fileIo", "util", "canIUse", "abilityAccessCtrl", "notificationManager",
+  const create = new Function("TerminalService", "BackgroundWindow", "picker", "fileIo", "util", "canIUse", "abilityAccessCtrl", "notificationManager", "wantAgent",
     js + "; return { TerminalBridge, TransferActivity };");
   const { TerminalBridge, TransferActivity } = create(class {
     request = request;
@@ -22,8 +22,10 @@ function host(request, runJavaScript, fileIo = {}, permissions = {}, notificatio
     DocumentViewPicker: class { async save() { return ["memory"]; } },
   }, fileIo, {
     TextEncoder: class { encodeInto(text) { return new TextEncoder().encode(text); } },
-  }, () => false, { createAtManager: () => permissions }, notifications);
-  return { bridge: new TerminalBridge({ filesDir: "memory", applicationInfo: {accessTokenId: 1} }, { runJavaScript }), TransferActivity };
+  }, () => false, { createAtManager: () => permissions }, notifications, {
+    getWantAgent: async config => config, OperationType: { START_ABILITY: 1 }, WantAgentFlags: { UPDATE_PRESENT_FLAG: 1 },
+  });
+  return { bridge: new TerminalBridge({ filesDir: "memory", abilityInfo: { bundleName: "dev.farink.desktop" }, applicationInfo: {accessTokenId: 1} }, { runJavaScript }), TransferActivity };
 }
 
 test("HarmonyOS only requests notification access on demand and checks for revocation before publishing", async () => {
@@ -36,7 +38,7 @@ test("HarmonyOS only requests notification access on demand and checks for revoc
     publish: async notice => notices.push(notice),
   });
   bridge.deliver = async (_, reply) => replies.push(JSON.parse(reply).value);
-  const show = JSON.stringify({ command: "show_system_notification", args: { text: "Upload complete" } });
+  const show = JSON.stringify({ command: "show_system_notification", args: { text: "Upload complete", page: "transfers" } });
   await bridge.respond(1, show);
   assert.equal(prompts, 0);
   await bridge.respond(2, JSON.stringify({ command: "request_system_notifications" }));
@@ -46,6 +48,7 @@ test("HarmonyOS only requests notification access on demand and checks for revoc
   assert.equal(prompts, 1);
   assert.deepEqual(replies, [false, true, true, false]);
   assert.equal(notices.length, 1);
+  assert.deepEqual(notices[0].wantAgent.wants[0].parameters, { farinkPage: "transfers" });
   assert.deepEqual(notices[0].content.normal, { title: "Farink", text: "Upload complete" });
 });
 

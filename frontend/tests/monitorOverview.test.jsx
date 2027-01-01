@@ -11,7 +11,7 @@ import {
 import { useWorkspaceMonitor } from "../src/lib/useWorkspaceMonitor";
 
 vi.mock("../src/lib/platform", () => ({
-  hasNativeHost: true, invoke: vi.fn(async () => true), Channel: class {},
+  hasNativeHost: true, isHarmony: false, invoke: vi.fn(async () => true), Channel: class {},
 }));
 
 afterEach(() => {
@@ -120,4 +120,38 @@ test("foreground in-app alerts do not also produce a desktop notification", asyn
   systemNotify("monitor");
   systemNotify("downloadError");
   expect(notices()).toHaveLength(0);
+});
+
+test("network and resume events only wake a failed monitor subscription once", () => {
+  const settings = defaultMonitorSettings();
+  const count = () => starts().filter(([, args]) => args.sessionId === "retry").length;
+  renderHook(() => useWorkspaceMonitor("retry", settings, true, "host", vi.fn()));
+  const wake = () => act(() => window.dispatchEvent(new Event("online")));
+  wake();
+  expect(count()).toBe(1);
+  act(() => starts().at(-1)[1].onSample.onFailure());
+  wake();
+  act(() => window.dispatchEvent(new Event("farink-resume")));
+  expect(count()).toBe(2);
+});
+
+test("accelerator thresholds cannot combine streaks from different cards", () => {
+  const settings = defaultMonitorSettings();
+  for (const rule of Object.values(settings.alerts)) rule.enabled = false;
+  settings.alerts.gpuMemory.enabled = true;
+  settings.alerts.npuTemp.enabled = true;
+  const notify = vi.fn();
+  renderHook(() => useWorkspaceMonitor("multi", settings, false, "cluster", notify));
+  const { onSample, metrics } = starts().at(-1)[1];
+  expect(metrics.sort()).toEqual(["gpu", "npu"]);
+  const sample = index => act(() => onSample.onmessage({
+    cpu: 0, memory: 0, disks: [], gpus: [{ index, vramUsed: 79, vramTotal: 80 }],
+    npus: [{ id: String(index), temp: 91 }],
+  }));
+  [1,2,1,2].forEach(sample);
+  expect(notify).not.toHaveBeenCalled();
+  [2,2,2,2].forEach(sample);
+  expect(notify).toHaveBeenCalledTimes(2);
+  expect(notify.mock.calls[0][1]).toContain("GPU 2");
+  expect(notify.mock.calls[1][1]).toContain("NPU 2");
 });

@@ -1,3 +1,8 @@
+import { FontControls, DEFAULT_FONT_SIZE, MIN_FONT_SIZE, MAX_FONT_SIZE } from "./WorkspaceStatus";
+import { terminalInput } from "../lib/terminalInput";
+import {LatencyReading} from "./TerminalLatency";
+import {useProfile,scheme,ProfileDialog,HistoryDialog,ReviewPaste,favorite,tx} from "./ConsoleTools";
+import "../styles/console.css";
 import { tr } from "../lib/i18n.ts";
 import { readPreference, writePreference } from "../lib/preferences.ts";
 import { useTerminalReconnect } from "../lib/useTerminalReconnect";
@@ -18,19 +23,20 @@ import type {
 import type { ResolvedTheme } from "../lib/settings";
 import type { TerminalColors } from "../lib/terminalColors";
 import { decorateTerminal } from "../lib/terminalDecorations";
-import { completionHostKey, recordCommand, suggestCommands } from "../lib/commandHistory";
+import { completionHostKey, suggestionSource, recordCommand, suggestCommands } from "../lib/commandHistory";
 import { errorMessage } from "../lib/error";
 import { plainCommandOutput } from "../lib/commandRecords";
 import { readCommandAtPrompt, readShellPrompt } from "../lib/shellPrompt";
 import { Icon } from "./Icon";
 import { ContextMenu } from "./ContextMenu";
 import { ManualPaste } from "./ManualPaste";
-import { CommandRecordsPanel, useCommandRecords } from "./CommandRecords";
+import { Elapsed, CommandRecordsPanel, useCommandRecords } from "./CommandRecords";
 import { XTERM_MINIMUM_CONTRAST_RATIO, XTERM_OVERVIEW_RULER, XTERM_THEMES } from "../lib/terminalTheme";
 
 export type SessionStatus = "connecting" | "reconnecting" | "connected" | "closed";
 
 export interface TerminalApi {
+  targets?: (visibleOnly?: boolean) => import("./CommandBroadcast").BroadcastTarget[];
   atPrompt: () => boolean;
   cd: (path: string) => Promise<void> | null;
   openAt: (path: string) => boolean;
@@ -52,18 +58,19 @@ export interface TerminalCommandControl {
 
 const SELECT_ALL_SHORTCUT = isMac ? "Meta+A" : "Control+Shift+A";
 const FONT_KEY = "farink.term.font";
-const DEFAULT_FONT_SIZE = 13;
-const MIN_FONT_SIZE = 10;
-const MAX_FONT_SIZE = 22;
 
-function readFontSize() {
-  const stored = Number(readPreference(FONT_KEY));
+
+function readFontSize(id:string) {
+  const stored = Number(readPreference(FONT_KEY+"."+id)??readPreference(FONT_KEY));
   return Number.isFinite(stored) && stored >= MIN_FONT_SIZE && stored <= MAX_FONT_SIZE
     ? stored
     : DEFAULT_FONT_SIZE;
 }
 
 interface TerminalSessionProps {
+  quad?:boolean;
+  visible?:boolean;
+  onActivity?:(s:string)=>void;
   tabId: number;
   tabListId: string;
   connection: Connection;
@@ -98,7 +105,7 @@ interface TerminalSessionProps {
   onFocusPane?: () => void;
 }
 
-export function TerminalSession({
+export function TerminalSession({ quad,visible=true,onActivity,
   tabId,
   tabListId,
   connection,
@@ -150,7 +157,7 @@ export function TerminalSession({
   const lastRetryRef = useRef(retryKey);
   const lastManualRetry = useRef(manualRetry);
   const [ready, setReady] = useState(false);
-  const [fontSize, setFontSize] = useState(readFontSize);
+  const [fontSize, setFontSize] = useState(()=>readFontSize(connection.id));
   const [workingDirectory, setWorkingDirectory] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
@@ -161,6 +168,45 @@ export function TerminalSession({
   const searchRef = useRef<SearchAddon | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const commandRecords = useCommandRecords(shellIntegration && !tmuxName);
+  const [profile,saveProfile]=useProfile(connection.id);
+  const currentProfile=useRef(profile);
+  currentProfile.current=profile;
+  const [dialog,setDialog]=useState<"profile"|"history"|null>(null);
+  const [review,setReview]=useState<{text:string;session:string;rerun?:boolean}|null>(null);
+  const [branch,setBranch]=useState("");
+  const [size,setSize]=useState("");
+  const [regex,setRegex]=useState(false),[whole,setWhole]=useState(false);
+  const [invalid,setInvalid]=useState(false);
+  const [unread,setUnread]=useState(false);
+  const seen=useRef(false);
+  seen.current=visible&&active&&focused;
+  const latest=commandRecords.records[0];
+  const [inputFailed, setInputFailed] = useState(false);
+  const signal=inputFailed?"✕":latest?.state==="running"?"▶":latest?.code===0?"✓":latest?.code?"✕":"";
+  useEffect(()=>{onActivity?.(signal+(unread?" ●":""))},[signal,unread]);
+  const [behind,setBehind]=useState<number|null>(null);
+  const pause=useRef<import("@xterm/xterm").IMarker|undefined>(undefined);
+  const lines=useRef(0);
+  const resume=()=>{
+    pause.current?.dispose();pause.current=undefined;lines.current=0;
+    termRef.current?.scrollToBottom();setBehind(null);
+  };
+  const clearScreen=()=>{
+    const t=termRef.current;
+    if(!t||t.buffer.active.type!=="normal")return;
+    resume();
+    t.write("\x1b["+t.rows+";1H"+"\r\n".repeat(t.rows)+"\x1b[H");
+  };
+  const paste=(text:string)=>{
+    const session=sessionRef.current;
+    if(!session||!text)return;
+    if(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)){
+      onNotify(tx("粘贴内容含控制字符","Control characters blocked"),"error");return;
+    }
+    if(/[\r\n]/.test(text))setReview({text,session});
+    else termRef.current?.paste(text);
+  };
+  const controlRef=useRef<TerminalCommandControl|null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   const copySelection = () => {
@@ -176,19 +222,20 @@ export function TerminalSession({
   const [manualPaste, setManualPaste] = useState<string | null>(null);
   const pasting = useRef(false);
   useEffect(() => {
-    if (!active || !focused) setManualPaste(null);
-  }, [active, focused]);
+    if (!active || !focused || !visible) {setManualPaste(null);setDialog(null);setReview(null)}
+    else setUnread(false);
+  }, [active, focused,visible]);
   const pasteClipboard = () => {
     const term = termRef.current;
     const target = sessionRef.current;
     if (!term || !target || pasting.current) return;
     pasting.current = true;
     const current = () => termRef.current === term && sessionRef.current === target &&
-      Boolean(hostRef.current?.getClientRects().length);
+      seen.current && Boolean(hostRef.current?.getClientRects().length);
     void readText()
       .then((text) => {
         if (!current()) return;
-        if (text) term.paste(text);
+        paste(text);
         term.focus();
       })
       .catch((error) => {
@@ -207,6 +254,8 @@ export function TerminalSession({
   ) => {
     const search = searchRef.current;
     if (!search) return;
+    setInvalid(false);
+    if(regex)try{new RegExp(value)}catch{setInvalid(true);search.clearDecorations();setSearchCount(null);return}
     if (!value) {
       search.clearDecorations();
       setSearchCount(null);
@@ -217,7 +266,7 @@ export function TerminalSession({
         ? { match: "#3f3a18", active: "#8a7a2a", border: "#c9b44a" }
         : { match: "#fff2a8", active: "#ffc94a", border: "#b8860b" };
     const settings = {
-      caseSensitive: searchCase,
+      caseSensitive: searchCase, regex,wholeWord:whole,
       decorations: {
         matchBackground: palette.match,
         matchBorder: palette.border,
@@ -245,7 +294,7 @@ export function TerminalSession({
     runSearch(searchValue, "next", true);
     // The addon caches highlights by term, even when only case or colors change.
     return () => searchRef.current?.clearDecorations();
-  }, [searchOpen, active, focused, searchValue, searchCase, theme]);
+  }, [searchOpen, active, focused, searchValue, searchCase, theme,regex,whole]);
 
   const lineRef = useRef("");
   const promptReady = useRef(false);
@@ -301,6 +350,18 @@ export function TerminalSession({
     hideSuggestions();
   };
 
+  const [writer] = useState(() => terminalInput(
+    () => closingRef.current ? null : sessionRef.current,
+    (sessionId, data) => invoke<void>("write_stdin", { sessionId, data }),
+    () => {
+      promptReady.current = false;
+      lineRef.current = "";
+      pendingSubmissions.current = 0;
+      deferSuggestions();
+      setInputFailed(true);
+    },
+  ));
+
   const refreshSuggestions = () => {
     const term = termRef.current;
     const next =
@@ -340,10 +401,7 @@ export function TerminalSession({
     const addition = `${choice.slice(typed.length)} `;
     lineRef.current = `${choice} `;
     hideSuggestions();
-    const sessionId = sessionRef.current;
-    if (sessionId) {
-      void invoke("write_stdin", { sessionId, data: addition }).catch(() => undefined);
-    }
+    writer.send(addition);
     term.focus();
   };
 
@@ -467,6 +525,16 @@ export function TerminalSession({
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
+    setSize(term.cols+"×"+term.rows);
+    const git=term.parser.registerOscHandler(778,value=>{
+      if(value.startsWith("FarinkPwd;/")){
+        const path=value.slice(10);
+        if(path.length<=8192&&!/[\x00-\x1f\x7f]/.test(path))setWorkingDirectory(path);
+        return true;
+      }
+      if(!value.startsWith("FarinkGit;"))return false;
+      setBranch(value.slice(10,90).replace(/[\x00-\x1f\x7f\u202a-\u202e]/g,""));return true;
+    });
     // OSC 7 is advisory. Only navigate after an explicit click, never run a shell command.
     const directoryMarker = term.parser.registerOscHandler(7, (data) => {
       if (data.length > 8192 || !data.startsWith("file://")) return false;
@@ -584,7 +652,15 @@ export function TerminalSession({
         term.selectAll();
         return false;
       }
-      if (key === "f" && !event.shiftKey && !event.altKey) {
+      const shortcuts=currentProfile.current;
+      if(event.shiftKey&&!event.altKey&&[shortcuts.history,shortcuts.bottom,shortcuts.clear].includes(key)){
+        event.preventDefault();
+        if(key===shortcuts.history)setDialog("history");
+        else if(key===shortcuts.bottom)resume();
+        else clearScreen();
+        return false;
+      }
+      if (key === shortcuts.find && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         const selection = term.getSelection();
         if (selection) setSearchValue(selection);
@@ -636,11 +712,11 @@ export function TerminalSession({
 
     const atPrompt = () => {
       const buffer = term.buffer.active;
-      if (!sessionRef.current || closingRef.current || buffer.type !== "normal" ||
+      if (!writer.ready() || !sessionRef.current || closingRef.current || buffer.type !== "normal" ||
           pendingOutput.current || lineRef.current || dirtyRef.current || secretRef.current) return false;
       return promptReady.current || (!blockedPrompt.current && !!readShellPrompt(buffer));
     };
-    registerCommand({
+    registerCommand(controlRef.current={
       atPrompt,
       promptSession: () => atPrompt() ? sessionRef.current : null,
       run: (command, focus = true, kind) => {
@@ -663,17 +739,34 @@ export function TerminalSession({
     }
 
     const dataDisposable = term.onData((data) => {
-      const sessionId = sessionRef.current;
-      if (!sessionId) return;
-      trackInput(data);
-      void invoke("write_stdin", { sessionId, data }).catch(() => undefined);
+      if (writer.send(data)) trackInput(data);
     });
 
     const onBlur = () => hideSuggestions();
     term.textarea?.addEventListener("blur", onBlur);
-    const scrollDisposable = term.onScroll(() => hideSuggestions());
+    let timer=0,dirty=false;
+    const refresh=()=>{
+      if(timer)return;
+      timer=window.setTimeout(()=>{
+        timer=0;
+        const b=term.buffer.active;
+        if(dirty&&!seen.current)setUnread(true);
+        dirty=false;
+        if(b.type!=="normal"||pause.current?.isDisposed){pause.current?.dispose();pause.current=undefined}
+        if(pause.current)term.scrollToLine(pause.current.line);
+        if(b.type==="normal"&&(pause.current||b.viewportY<b.baseY))setBehind(lines.current);
+        else {lines.current=0;setBehind(null)}
+      },100);
+    };
+    const parsed=term.onWriteParsed?.(()=>{dirty=true;if(!seen.current||pause.current)refresh()});
+    const feed=term.onLineFeed?.(()=>{
+      const b=term.buffer.active;
+      if(pause.current||b.viewportY<b.baseY){lines.current++;refresh()}
+    });
+    const scrollDisposable = term.onScroll(() => {hideSuggestions();refresh()});
 
     const resizeDisposable = term.onResize(({ cols, rows }) => {
+      setSize(cols+"×"+rows);
       const sessionId = sessionRef.current;
       if (!sessionId) return;
       if (resizeTimerRef.current !== null) window.clearTimeout(resizeTimerRef.current);
@@ -694,6 +787,7 @@ export function TerminalSession({
       registerClose(null);
       registerCommand(null);
       observer.disconnect();
+      window.clearTimeout(timer);parsed?.dispose();feed?.dispose();git.dispose();
       resizeDisposable.dispose();
       dataDisposable.dispose();
       searchResults.dispose();
@@ -717,8 +811,11 @@ export function TerminalSession({
   }, [connection.id]);
 
   useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = XTERM_THEMES[theme];
-  }, [theme]);
+    const term=termRef.current;
+    if(!term)return;
+    term.options={theme:scheme(profile,theme),cursorStyle:profile.cursor,cursorBlink:profile.blink,lineHeight:profile.height,letterSpacing:profile.spacing};
+    if(hostRef.current?.getClientRects().length)fitRef.current?.fit();
+  }, [theme,profile]);
 
   useEffect(() => {
     const term = termRef.current;
@@ -731,7 +828,7 @@ export function TerminalSession({
     const term = termRef.current;
     if (!term || term.options.fontSize === fontSize) return;
     term.options.fontSize = fontSize;
-    writePreference(FONT_KEY, String(fontSize));
+    writePreference(FONT_KEY+"."+connection.id, String(fontSize));
     if (hostRef.current?.getClientRects().length) fitRef.current?.fit();
   }, [fontSize]);
 
@@ -893,6 +990,8 @@ export function TerminalSession({
         }
       } else if (event.type === "closed") {
         ended = true;
+        writer.reset();
+        setInputFailed(false);
         sessionRef.current = null;
         promptReady.current = false;
         pendingSubmissions.current = 0;
@@ -904,7 +1003,7 @@ export function TerminalSession({
         inputAfterShellEdit.current = "";
         secretRef.current = false;
         outputTailRef.current = "";
-        setWorkingDirectory("");
+        setWorkingDirectory("");setBranch("");setReview(null);setDialog(null);setUnread(false);resume();
         commandRecords.endSession(displayOutput);
         hideSuggestions();
         // A shell that exited on purpose stays closed; only a dropped link is
@@ -1027,15 +1126,35 @@ export function TerminalSession({
   }, [ready, workspace, auth, retryKey, manualRetry, connection.id, prepared, reconnectTick, initialDirectory, tmuxName]);
 
   return (
-    <div className="term-pane" data-terminal-id={tabId} id={`${tabListId}-panel-${tabId}`} role="tabpanel"
+    <div className={quad?"term-pane quad":"term-pane"} data-terminal-id={tabId} id={`${tabListId}-panel-${tabId}`} role="tabpanel"
       aria-labelledby={`${tabListId}-tab-${tabId}`} hidden={!active} style={bounds} onFocusCapture={onFocusPane}>
+      {inputFailed && <div className="term-write-error" role="alert">
+        {tx("输入发送失败，部分内容可能已送达。请核对远端命令行，未自动重发。","Input failed. Check the remote line for partial input. Nothing was retried.")}
+        <button type="button" className="btn small" onClick={() => {
+          writer.reset();
+          setInputFailed(false);
+          termRef.current?.focus();
+        }}>{tx("恢复输入","Resume input")}</button>
+      </div>}
       <div className="term-screen">
         {secondsLeft > 0 && <div className="term-retry">
           <span>{secondsLeft} {tr("秒后重连")}</span>
           <button className="btn small" onClick={cancelRetry}>{tr("取消重连")}</button>
         </div>}
         <div
-          className="term-host"
+          className={"term-host"+(profile.blink?" blink":"")}
+          style={{inset:profile.padding,background:scheme(profile,theme).background}}
+          onPasteCapture={event=>{event.preventDefault();event.stopPropagation();paste(event.clipboardData.getData("text/plain"))}}
+          onDragOver={event=>{if(event.dataTransfer.types.includes("text/plain"))event.preventDefault()}}
+          onDrop={event=>{
+            const path=event.dataTransfer.getData("text/plain");
+            if(!path)return;
+            event.preventDefault();event.stopPropagation();
+            if(/[\r\n]/.test(path)||!controlRef.current?.atPrompt())return;
+            onFocusPane?.();
+            if(path.startsWith("/")&&!/[\r\n]/.test(path))paste("'"+path.replaceAll("'","'\\''")+"'");
+            else if(!event.dataTransfer.types.includes("application/x-farink-path"))paste(path);
+          }}
           ref={hostRef}
           onMouseDown={() => {
             termRef.current?.focus();
@@ -1049,7 +1168,10 @@ export function TerminalSession({
         />
         {active && focused && searchOpen && (
           <div className="term-search" role="search">
-            <Icon name="search" size={13} />
+            <button className="term-search-case" aria-pressed={regex} onClick={()=>setRegex(!regex)}>.*</button>
+            <button className="term-search-case" aria-pressed={whole} onClick={()=>setWhole(!whole)}>ab</button>
+            <button className="term-search-case" title={tx("查找错误","Find errors")} onClick={()=>{setRegex(true);setWhole(false);setSearchCase(false);setSearchValue("error|fatal|exception|panic|failed|错误|失败")}}>!</button>
+            {invalid&&<span>{tx("正则无效","Invalid regex")}</span>}
             <input
               ref={searchInputRef}
               className="term-search-input"
@@ -1110,11 +1232,49 @@ export function TerminalSession({
           </div>
         )}
       </div>
-      {workingDirectory && <button className="terminal-cwd" title={tr("定位到 ") + workingDirectory}
+      {behind!==null&&<button className="console-return" onClick={resume}>↓ {tx("回到底部","Bottom")} {behind>0?" · +"+behind:""}</button>}
+      <div className="workspace-status console-bar">
+      {workingDirectory && <button className="terminal-cwd status-path" title={tr("定位到 ") + workingDirectory}
         onClick={() => onPathClick?.(workingDirectory)}><Icon name="folder" size={12} />
         <span>{workingDirectory}</span></button>}
+      {profile.details&&<>
+        {branch&&<span className="status-branch" title={branch}>⑂ {branch}</span>}
+        {latest&&<span className={latest.code?"bad":"good"}>{signal} {latest.code} <Elapsed record={latest}/></span>}
+        {tmuxName&&<span>tmux</span>}{recordOutput&&<span className="bad">● REC</span>}
+        <LatencyReading/><span className="status-secondary">{size}</span><span className="status-encoding">UTF-8</span>
+      </>}
+      <div className="status-spacer"/>
+      <button onClick={()=>setDialog("history")}>{tx("历史","History")}</button>
+      <button title={behind===null?tx("暂停跟随","Pause scrolling"):tx("回到底部","Bottom")} onClick={()=>{
+        if(behind!==null){resume();return}
+        const t=termRef.current,b=t?.buffer.active;
+        if(!t||!b||b.type!=="normal")return;
+        pause.current=t.registerMarker(b.viewportY-b.baseY-b.cursorY);setBehind(0);
+      }}> <Icon name={behind === null ? "pause" : "chevronDown"} size={13} /></button>
+      <FontControls size={fontSize} change={setFontSize} />
+      <button title={tx("终端设置","Terminal settings")} onClick={()=>setDialog("profile")}><Icon name="settings" size={14} /></button></div>
+      {active&&visible&&focused&&dialog==="profile"&&<ProfileDialog p={profile} save={saveProfile} close={()=>setDialog(null)}/>}
+      {active&&visible&&focused&&dialog==="history"&&<HistoryDialog host={hostKey} close={()=>setDialog(null)} fill={s=>{
+        if(!controlRef.current?.atPrompt()){onNotify(tx("请先回到空闲提示符","Return to an empty prompt"));return}
+        setDialog(null);paste(s);termRef.current?.focus();
+      }}/>}
+      {active&&visible&&focused&&review&&<ReviewPaste text={review.text} rerun={review.rerun} close={()=>setReview(null)} send={s=>{
+        if(review.session===sessionRef.current){
+          if(review.rerun){
+            const pending=controlRef.current?.run(s);
+            if(!pending)onNotify(tx("需要空闲提示符和单行命令","Requires an idle prompt and single-line command"));
+            else void pending.catch(error=>onNotify(errorMessage(error),"error"));
+          }else termRef.current?.paste(s);
+        }
+        setReview(null);termRef.current?.focus()
+      }}/>}
       {active && commandRecordsOpen && (
         <CommandRecordsPanel
+          onRun={s=>{
+            const control=controlRef.current;
+            if(!control?.atPrompt()||!sessionRef.current){onNotify(tx("请先回到空闲提示符","Return to an empty prompt"));return}
+            setReview({text:s,session:sessionRef.current,rerun:true});
+          }}
           records={commandRecords.records}
           status={commandRecords.status}
           onJump={(id) => {
@@ -1147,16 +1307,17 @@ export function TerminalSession({
                 <span className="term-suggest-prefix">{typedLine}</span>
                 {value.slice(typedLine.length)}
               </span>
+              <small>{suggestionSource(hostKey,value)}</small>
             </button>
           ))}
-          <div className="term-suggest-hint">{tr("Tab 填入 · ↑↓ 切换 · Esc 收起")}</div>
+          <div className="term-suggest-hint">{suggestions.length} · {tr("Tab 填入 · ↑↓ 切换 · Esc 收起")}</div>
         </div>
       )}
       {active && focused && manualPaste && manualPaste === sessionRef.current &&
         <ManualPaste onCancel={() => setManualPaste(null)} onPaste={text => {
           setManualPaste(null);
           if (sessionRef.current !== manualPaste) return;
-          termRef.current?.paste(text);
+          paste(text);
           termRef.current?.focus();
         }} />}
       {menu && (
@@ -1178,6 +1339,12 @@ export function TerminalSession({
               onSelect: pasteClipboard,
             },
             {
+              label:tx("搜索选中内容","Find selection"),icon:"search",disabled:!termRef.current?.hasSelection(),
+              onSelect:()=>{setRegex(false);setSearchValue(termRef.current?.getSelection()||"");setSearchOpen(true)}
+            },{
+              label:tx("加入常用命令","Save to snippets"),icon:"terminal",disabled:!termRef.current?.hasSelection(),
+              onSelect:()=>onNotify(favorite(termRef.current?.getSelection()||""))
+            },{
               label: tr("全选"),
               icon: "check",
               shortcut: SELECT_ALL_SHORTCUT,
@@ -1190,7 +1357,7 @@ export function TerminalSession({
               label: tr("清屏"),
               icon: "clearScreen",
               onSelect: () => {
-                termRef.current?.clear();
+                clearScreen();
                 termRef.current?.focus();
               },
             },

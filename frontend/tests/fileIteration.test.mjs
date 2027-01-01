@@ -52,6 +52,10 @@ test("transfer records keep the restart token and progress under the original wo
       expectedTarget: { size: 160, modified: 42, sha256: "b".repeat(64) } } };
     savePendingTransfer("sync", checked);
     assert.deepEqual(readPendingTransfers("sync"), [checked]);
+    for (const expectedTarget of [null, {}, { size: -1, modified: 42 }, { size: 160, modified: "invalid" }]) {
+      savePendingTransfer("sync", { ...checked, file: { ...checked.file, expectedTarget } });
+      assert.deepEqual(readPendingTransfers("sync"), []);
+    }
     checked.file.source.sha256 = "invalid";
     savePendingTransfer("sync", checked);
     assert.deepEqual(readPendingTransfers("sync"), []);

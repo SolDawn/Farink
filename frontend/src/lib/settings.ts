@@ -63,7 +63,7 @@ export function resolveTheme(theme: Theme): ResolvedTheme {
 export type NetUnit = "auto" | "KB/s" | "MB/s" | "Mbps";
 
 /** 可以设阈值的指标。 */
-export type AlertId = "cpu" | "memory" | "disk" | "gpu" | "npu" | "temp";
+export type AlertId = "cpu" | "memory" | "disk" | "gpu" | "npu" | "temp" | "gpuTemp" | "gpuMemory" | "npuTemp" | "npuMemory";
 
 export interface AlertRule {
   enabled: boolean;
@@ -83,6 +83,10 @@ export const ALERTS: {
   { id: "disk", get label() { return tr("磁盘占用"); }, unit: "%", value: 90 },
   { id: "gpu", get label() { return tr("GPU 占用"); }, unit: "%", value: 95 },
   { id: "npu", get label() { return tr("NPU 占用"); }, unit: "%", value: 95 },
+  { id: "gpuTemp", get label() { return tr("GPU 温度"); }, unit: "°C", value: 85 },
+  { id: "gpuMemory", get label() { return tr("GPU 显存占用"); }, unit: "%", value: 95 },
+  { id: "npuTemp", get label() { return tr("NPU 温度"); }, unit: "°C", value: 85 },
+  { id: "npuMemory", get label() { return tr("NPU 内存占用"); }, unit: "%", value: 95 },
   { id: "temp", get label() { return tr("CPU 温度"); }, unit: "°C", value: 85 },
 ];
 
@@ -165,7 +169,10 @@ const overviewMetrics = new Set<MonitorBlockId>(["cpu", "memory", "disk", "gpu",
 export function activeMonitorMetrics(settings: MonitorSettings, includeCards: boolean, overview = false): MonitorBlockId[] {
   const alertMetrics = new Set<MonitorBlockId>();
   for (const { id } of ALERTS) {
-    if (settings.alerts[id]?.enabled) alertMetrics.add(id === "temp" ? "cpu" : id);
+    if (!settings.alerts[id]?.enabled) continue;
+    if (id === "gpuTemp" || id === "gpuMemory") alertMetrics.add("gpu");
+    else if (id === "npuTemp" || id === "npuMemory") alertMetrics.add("npu");
+    else alertMetrics.add(id === "temp" ? "cpu" : id);
   }
   return IDS.filter((id) => id !== "latency" &&
     (alertMetrics.has(id) || ((includeCards || (overview && overviewMetrics.has(id))) && metricVisible(settings, id))));
@@ -205,7 +212,7 @@ export function defaultMonitorSettings(): MonitorSettings {
     order: [...IDS],
     enabled: [...DEFAULT_ENABLED],
     alerts: Object.fromEntries(
-      ALERTS.map((alert) => [alert.id, { enabled: alert.id !== "npu", value: alert.value }])
+      ALERTS.map((alert) => [alert.id, { enabled: !["npu", "npuTemp", "npuMemory", "gpuTemp", "gpuMemory"].includes(alert.id), value: alert.value }])
     ) as Record<AlertId, AlertRule>,
     netUnit: "auto",
   };
@@ -219,14 +226,14 @@ export function readMonitorSettings(): MonitorSettings {
     const parsed = JSON.parse(raw) as Partial<MonitorSettings>;
     const stored = Array.isArray(parsed.order) ? parsed.order : [];
     const restoreLatency = Array.isArray(parsed.order) && !stored.includes("latency");
-    const order = stored.filter((id): id is MonitorBlockId => IDS.includes(id));
+    const order = [...new Set(stored.filter((id): id is MonitorBlockId => IDS.includes(id)))];
     if (restoreLatency) {
       const network = order.indexOf("interfaces");
       if (network >= 0) order.splice(network + 1, 0, "latency");
     }
     for (const id of IDS) if (!order.includes(id)) order.push(id);
     const enabled = Array.isArray(parsed.enabled)
-      ? parsed.enabled.filter((id): id is MonitorBlockId => IDS.includes(id))
+      ? [...new Set(parsed.enabled.filter((id): id is MonitorBlockId => IDS.includes(id)))]
       : fallback.enabled;
     if (restoreLatency && !enabled.includes("latency")) enabled.push("latency");
     for (const [parent, children] of Object.entries(METRIC_CHILDREN)) {

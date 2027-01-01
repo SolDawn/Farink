@@ -50,7 +50,7 @@ jobs:
       # This runs the license check and builds frontendDist before tauri-build
       # embeds it. No signing credentials or update endpoints are provided.
       - name: Build the native app and disk image
-        run: npm run tauri:build -- --ci --bundles app,dmg -- --locked
+        run: npm run tauri:build -- --ci --bundles app -- --locked
       - name: Test the desktop host with the native macOS integrations
         run: cargo test --locked --manifest-path "$DESKTOP/Cargo.toml"
 
@@ -60,19 +60,23 @@ jobs:
           set -euo pipefail
           bundle="$PWD/$DESKTOP/target/release/bundle"
           app="$bundle/macos/Farink.app"
-          images=("$bundle"/dmg/Farink_*.dmg)
-          test "${#images[@]}" -eq 1
-          test -s "${images[0]}"
+          codesign --force --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
           stage=$(mktemp -d "$RUNNER_TEMP/farink.XXXXXX")
           cd "$stage"
           archive="Farink_${APP_VERSION}_arm64.app.zip"
           dmg="Farink_${APP_VERSION}_macOS_arm64-unnotarized.dmg"
           ditto -c -k --keepParent --sequesterRsrc "$app" "$archive"
           mkdir upload
-          cp "${images[0]}" "upload/$dmg"
+          mkdir payload
+          ditto "$app" payload/Farink.app
+          ln -s /Applications payload/Applications
+          hdiutil create -volname Farink -srcfolder payload -format UDZO "upload/$dmg"
 
           verify_app() {
             local plist="$1/Contents/Info.plist" exe
+            codesign --verify --deep --strict --verbose=2 "$1"
+            codesign -dv --verbose=4 "$1" 2>&1 | grep -F 'Signature=adhoc'
             plutil -lint "$plist"
             test "$(plutil -extract CFBundleIdentifier raw "$plist")" = dev.farink.desktop
             test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$APP_VERSION"
@@ -98,8 +102,8 @@ jobs:
           Farink $APP_VERSION · macOS 13.3+ · Apple Silicon (arm64)
           $GITHUB_REPOSITORY @ $GITHUB_SHA
 
-          此 DMG 仅供构建验证。未使用 Apple Developer ID 签名，未经 Apple 公证。在线更新已关闭。
-          This verification build has no Developer ID signature or Apple notarization. Online updates are disabled.
+          此 DMG 使用临时签名。未使用 Apple Developer ID 签名，未经 Apple 公证。在线更新已关闭。
+          This ad-hoc signed build has no Developer ID signature or Apple notarization. Online updates are disabled.
 
           解压后可在此目录运行以下命令校验文件。校验值仅用于检查文件完整性。
           To verify file integrity, run this command in the extracted directory.
@@ -110,7 +114,7 @@ jobs:
           echo "directory=$stage/upload" >> "$GITHUB_OUTPUT"
           {
             echo "### Farink $APP_VERSION for Apple Silicon"
-            echo "Verification build only. No Developer ID signature or Apple notarization. Online updates are disabled."
+            echo "Ad-hoc signature. No Developer ID signature or Apple notarization. Online updates are disabled."
             echo
             sed 's/^/    /' SHA256SUMS.txt
           } >> "$GITHUB_STEP_SUMMARY"

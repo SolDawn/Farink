@@ -41,8 +41,10 @@ export function useTerminalReconnect(enabled: boolean, status: RefObject<(value:
       if (pending.current && Date.now() >= pending.current.due) retry();
     };
     window.addEventListener("farink-resume", onResume);
+    window.addEventListener("online", retry);
     return () => {
       window.removeEventListener("farink-resume", onResume);
+      window.removeEventListener("online", retry);
       cancel();
     };
   }, []);

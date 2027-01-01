@@ -37,7 +37,7 @@ npm run tauri:build -- --bundles app,dmg -- --locked
 
 维护者可手动运行 [Verify macOS](https://github.com/SolDawn/Farink/actions/workflows/macos.yml)。它会在 Apple Silicon 上构建应用和 DMG，运行桌面集成测试，并挂载镜像核对版本和架构。成功后可从该次运行的 **Artifacts** 下载 `Farink_<版本>_macOS_arm64-unnotarized`，解压后运行 `shasum -a 256 -c SHA256SUMS.txt` 检查文件完整性。
 
-此 DMG **仅供验证**，保留 14 天，在线更新已关闭。它未使用 Apple Developer ID 签名、未经公证，不进入 GitHub Releases 或官方更新清单。正式分发前需要完成签名、公证和真机回归，验证安装、升级和钥匙串访问。若需构建 Apple Silicon 和 Intel 通用包，安装两个 Rust 目标并在 Tauri 参数中添加 `--target universal-apple-darwin`。 [macOS 构建说明](../apps/universal-desktop/README.md#macos) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/)
+Actions 产物保留 14 天。核实标签、提交、临时签名、架构、校验和及许可后，可将 DMG 附加到同一 GitHub Release，注明未使用 Developer ID、未经公证和首次打开步骤。此版本关闭在线更新，不进入官方更新清单。若需构建 Apple Silicon 和 Intel 通用包，安装两个 Rust 目标并在 Tauri 参数中添加 `--target universal-apple-darwin`。 [macOS 构建说明](../apps/universal-desktop/README.md#macos) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/)
 
 ## HarmonyOS PC
 

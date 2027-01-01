@@ -124,6 +124,8 @@ pub fn run() {
             commands::start_monitor,
             commands::stop_monitor,
             commands::list_gpu_processes,
+            commands::host_operation,
+            commands::list_npu_processes,
             commands::start_tunnel,
             commands::stop_tunnel,
             commands::list_tunnels,

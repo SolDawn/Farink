@@ -11,7 +11,6 @@
 }
 
 .file-document-tools,
-.file-document-status,
 .file-document-notice {
   display: flex;
   flex: none;
@@ -259,20 +258,12 @@
 .file-document-body.is-comparing { flex-direction: row; }
 .file-document-body.is-comparing > :last-child { border-left: 1px solid var(--line); }
 
-.file-document-status {
-  margin-top: auto;
-  justify-content: flex-end;
-  gap: 10px;
-  min-height: 22px;
-  border-top: 1px solid var(--line-soft);
-  background: var(--bg-soft);
-  color: var(--text-3);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.file-document-status { margin-top: auto; }
+.file-document :is(.file-source, .preview-text, .jsonl-record-row > code, .jsonl-record-detail) {
+  font-size: var(--file-size, 13px);
+  font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
 }
-
-.file-document-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-document .preview-markdown { font-size: var(--file-size, 13px); }
 .file-document-state[data-dirty] { color: var(--amber); }
 .file-document-status > span:empty { display: none; }
 @container (max-width: 540px) {
@@ -283,7 +274,6 @@
   .file-document-tools { gap: 5px; padding-inline: 6px; }
   .file-document-tool-group { gap: 3px; }
   .file-document-tool-view > .file-document-format { flex: 1; }
-  .file-document-status { gap: 6px; padding-inline: 6px; }
   .file-document-size { display: none; }
   .file-find, .file-segment-tools { gap: 3px; padding-inline: 4px; }
   .file-find-scope { max-width: 8em; overflow: hidden; text-overflow: ellipsis; }

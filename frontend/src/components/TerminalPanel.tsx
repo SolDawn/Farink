@@ -1,3 +1,4 @@
+import {readPreference,writePreference} from "../lib/preferences";
 import { tr, useLanguage } from "../lib/i18n.ts";
 import { CommandBroadcast, type BroadcastTarget } from "./CommandBroadcast";
 import { CredentialDialog } from "./CredentialDialog";
@@ -262,6 +263,9 @@ export function TerminalPanel({
   const [split, setSplit] = useState<SplitLayout | null>(stored?.split ?? null);
   const [activePanes, setActivePanes] = useState(initialActive.ids);
   const [focused, setFocused] = useState(initialActive.focused);
+  const [zoom, setZoom] = useState(false);
+  const zoomed = !!split && zoom;
+  useEffect(() => { if (!split) setZoom(false); }, [split]);
   const currentLayout = useRef({ tabs, split, activePanes, focused });
   useLayoutEffect(() => {
     currentLayout.current = { tabs, split, activePanes, focused };
@@ -303,6 +307,10 @@ export function TerminalPanel({
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [snippets, setSnippets] = useState<Snippet[]>(readSnippets);
   const [previewedSnippetId, setPreviewedSnippetId] = useState<string | null>(null);
+  const gridKey="farink.quad."+connection.id;
+  const [grid,setGrid]=useState(()=>resumeTabs&&readPreference(gridKey)==="1");
+  useEffect(()=>{if(resumeTabs)writePreference(gridKey,grid?"1":"0")},[grid,resumeTabs,gridKey]);
+  const [signals,setSignals]=useState<Record<number,string>>({});
   const [statuses, setStatuses] = useState<Record<number, SessionStatus>>({});
   const [credential, setCredential] = useState<CredentialChallenge | null>(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -409,6 +417,25 @@ export function TerminalPanel({
     stageRef.current?.querySelector<HTMLElement>(`[data-pane-tab="${id}"] [role="tab"]`)?.focus({ preventScroll: true });
 
   const focusedActive = activeOf(focused);
+  const liveTabs=tabs.filter(t=>!t.file&&!t.dormant);
+  const cells=liveTabs.slice(0,4);
+  const chosen=liveTabs.find(t=>t.id===focusedActive);
+  if(chosen&&!cells.includes(chosen))cells[3]=chosen;
+  const quad=grid&&!split&&chosen&&cells.length>1;
+  const cellBounds=(index:number):CSSProperties=>({
+    position:"absolute",left:index%2?"50%":0,width:"50%",top:index<2?42:"calc(50% + 21px)",
+    bottom:index<2&&cells.length>2?"calc(50% - 21px)":0
+  });
+  useEffect(()=>{
+    if(!quad||!visible)return;
+    const switchPane=(e:KeyboardEvent)=>{
+      if(!e.altKey||e.ctrlKey||e.metaKey||!cells[+e.key-1]||document.querySelector('[role="dialog"]'))return;
+      e.preventDefault();activate(cells[+e.key-1]);
+    };
+    stageRef.current?.addEventListener("keydown",switchPane);
+    const root=stageRef.current;
+    return ()=>root?.removeEventListener("keydown",switchPane);
+  },[quad,visible,cells]);
   const currentTab = tabs.find((tab) => tab.id === focusedActive);
   const fileFocused = !!currentTab?.file;
   const statusTab = fileFocused
@@ -442,6 +469,13 @@ export function TerminalPanel({
     if (!apiRef) return;
     fileTabsByPath.current = new Map(tabs.flatMap((tab) => tab.file ? [[tab.file.path, tab] as const] : []));
     apiRef.current = {
+      targets: visibleOnly => tabs.flatMap(tab => {
+        if (visibleOnly && (!visible || (quad ? !cells.includes(tab) :
+            (zoomed && tab.pane !== focused) || activeOf(tab.pane) !== tab.id))) return [];
+        const control = commandControls.current.get(tab.id);
+        const session = control?.promptSession();
+        return !tab.file && control && session ? [{ id: tab.id, title: tabTitle(tab), session, control }] : [];
+      }),
       tabs: () => tabs.map((tab) => ({ id: tab.id, title: tabTitle(tab), kind: tab.file ? "file" : "terminal", path: tab.file?.path })),
       unsavedLog: () => !!recordingRef.current,
       dirtyFiles: () => tabs.flatMap((tab) => tab.file && dirtyRef.current.has(tab.id) ? [tab.file.path] : []),
@@ -514,7 +548,7 @@ export function TerminalPanel({
     return () => {
       apiRef.current = null;
     };
-  }, [apiRef, focusedActive, focused, statusTab, tabs, workspace, revealHomeOnNewTerminal]);
+  }, [apiRef, focusedActive, focused, statusTab, tabs, workspace, revealHomeOnNewTerminal, visible, quad, zoomed, activePanes]);
 
   const newTab = (pane: Pane, existingTabs = tabs, revealHome = true): Tab => {
     const titles = new Set(existingTabs.filter((tab) => !tab.file).map(tabTitle));
@@ -871,6 +905,7 @@ export function TerminalPanel({
             : tr("交换窗格");
 
   const stripStyle = (pane: Pane): CSSProperties => {
+    if (zoomed) return pane === focused ? { left: 0, right: 0, top: 0, width: "100%" } : { display: "none" };
     if (!split) return pane === 1 ? {} : { display: "none" };
     if (split.direction === "row") {
       return pane === 1
@@ -886,6 +921,9 @@ export function TerminalPanel({
     <>
       <div
         className="term-tabs-list"
+        onDoubleClick={event => {
+          if (split && event.target === event.currentTarget) { setFocused(pane); setZoom(!zoomed); }
+        }}
         role="tablist"
         aria-label={split ? tr("窗格 {0} 的标签页", pane) : tr("工作区标签页")}
         onWheel={(event) => {
@@ -979,6 +1017,7 @@ export function TerminalPanel({
                   {tab.file && <Icon name="file" size={13} />}
                   {tab.pinned && <Icon name="pin" size={12} />}
                   {recording?.tabId === tab.id && <span className="session-log-dot" title={tr("本地终端日志")}>●</span>}
+                  {!tab.file&&<span className="tab-signal" data-state={signals[tab.id]?.[0]}>{statuses[tab.id]==="closed"?"○":statuses[tab.id]==="reconnecting"?"↻":statuses[tab.id]==="connecting"?"…":signals[tab.id]}</span>}
                   <span className="tab-title" title={tab.tmuxName}>{tab.tmuxName && "tmux · "}{tabTitle(tab)}</span>
                   {dirtyIds.has(tab.id) && <span className="file-dirty" aria-hidden="true" />}
                 </div>
@@ -1016,7 +1055,12 @@ export function TerminalPanel({
         <Icon name="chevronDown" size={14} />
       </button>}
 
-      {withTools && (
+      {split && <button className="icon-btn small" type="button" aria-pressed={zoomed}
+        title={zoomed ? tr("恢复分屏") : tr("放大窗格")} aria-label={zoomed ? tr("恢复分屏") : tr("放大窗格")}
+        onClick={() => { setFocused(pane); setZoom(!zoomed); }}>
+        <Icon name="maximize" size={13} />
+      </button>}
+      {withTools && !zoomed && (
         <div className="term-tools">
           <button
             className={`icon-btn small ${split?.direction === "row" ? "is-on" : ""}`}
@@ -1073,6 +1117,7 @@ export function TerminalPanel({
               <Icon name="list" size={14} />
             </button>
           )}
+          {!split&&liveTabs.length>1&&<button className={"icon-btn small"+(quad?" is-on":"")} title="▦ 2×2 · Alt + 1–4" onClick={()=>setGrid(!grid)}>▦</button>}
           <button className={recording ? "icon-btn small is-on" : "icon-btn small"} type="button"
             title={tr("终端工具 · tmux 与本地日志")} aria-label={tr("终端工具")} onClick={() => setToolsOpen(true)}>
             <Icon name="more" size={14} />
@@ -1116,8 +1161,11 @@ export function TerminalPanel({
               if (control) commandControls.current.set(tab.id, control);
               else commandControls.current.delete(tab.id);
             }}
-            active={activeOf(tab.pane) === tab.id}
-            focused={tab.pane === focused}
+            visible={visible}
+            onActivity={s=>setSignals(old=>old[tab.id]===s?old:{...old,[tab.id]:s})}
+            quad={!!quad}
+            active={quad?cells.includes(tab):(!zoomed || tab.pane === focused) && activeOf(tab.pane) === tab.id}
+            focused={quad?tab.id===focusedActive:tab.pane === focused}
             auth={auth}
             prepared={tab.id === initialActive.ids[initialActive.focused] ? prepared : undefined}
             initialDirectory={tab.initialDirectory}
@@ -1135,8 +1183,8 @@ export function TerminalPanel({
             theme={theme}
             retryKey={retryKey}
             manualRetry={manualRetries[tab.id] ?? 0}
-            bounds={hostBounds(tab.pane, split)}
-            onFocusPane={() => setFocused(tab.pane)}
+            bounds={quad?cellBounds(cells.indexOf(tab)):hostBounds(tab.pane, zoomed ? null : split)}
+            onFocusPane={()=>{if(quad){if(tab.id!==focusedActive)activate(tab)}else setFocused(tab.pane)}}
             onStatus={(status) =>
               setStatuses((current) => ({ ...current, [tab.id]: status }))
             }
@@ -1155,8 +1203,8 @@ export function TerminalPanel({
             id={`${tabListId}-panel-${tab.id}`}
             role="tabpanel"
             aria-labelledby={`${tabListId}-tab-${tab.id}`}
-            style={hostBounds(tab.pane, split)}
-            hidden={activeOf(tab.pane) !== tab.id}
+            style={hostBounds(tab.pane, zoomed ? null : split)}
+            hidden={(zoomed && tab.pane !== focused) || activeOf(tab.pane) !== tab.id}
             onFocusCapture={() => setFocused(tab.pane)}
             onPointerDownCapture={() => setFocused(tab.pane)}
           >
@@ -1169,7 +1217,7 @@ export function TerminalPanel({
                 sessionId={sessionId}
                 waitingForConnection={waitingForConnection}
                 active={visible && tab.id === focusedActive}
-                visible={visible && activeOf(tab.pane) === tab.id}
+                visible={visible && (!zoomed || tab.pane === focused) && activeOf(tab.pane) === tab.id}
                 documents={documents.current}
                 onClose={closeDocument}
                 onSaved={onFileSaved}
@@ -1180,7 +1228,7 @@ export function TerminalPanel({
           </div>
         ))}
 
-        {split && (
+        {split && !zoomed && (
           <div
             className={`term-splitter ${split.direction}`}
             role="separator"

@@ -1,4 +1,4 @@
-import { abilityAccessCtrl, bundleManager, common, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, common, Permissions, wantAgent } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
@@ -23,6 +23,7 @@ const CSP: string = "default-src 'none'; script-src 'self'; style-src 'self' 'un
 
 interface HostArgs {
   language?: string;
+  page?: string;
   text?: string;
   url?: string;
   secret?: string;
@@ -73,15 +74,21 @@ interface WindowStateReply {
 }
 
 function isMaximized(mainWindow: window.Window): boolean {
-  const status = mainWindow.getWindowStatus();
+  let status: window.WindowStatusType;
+  try {
+    status = mainWindow.getWindowStatus();
+  } catch (error) {
+    throw new Error('Window state unavailable');
+  }
   return status === window.WindowStatusType.MAXIMIZE || status === window.WindowStatusType.FULL_SCREEN;
 }
 
 async function toggleMaximize(mainWindow: window.Window): Promise<void> {
-  if (isMaximized(mainWindow)) {
-    await mainWindow.recover();
-  } else {
-    await mainWindow.maximize();
+  try {
+    if (isMaximized(mainWindow)) await mainWindow.recover();
+    else await mainWindow.maximize();
+  } catch (error) {
+    throw new Error('Cannot change window size: ' + (error as Error).message);
   }
 }
 
@@ -195,11 +202,14 @@ class TerminalBridge {
     } catch (error) {
       // A host that cannot answer must not leave the window stuck open.
       console.warn('Farink shutdown: ' + (error as Error).message);
-    } finally {
-      this.exiting = false;
     }
-    this.backgroundWindow.dispose();
-    await this.context.terminateSelf();
+    try {
+      this.backgroundWindow.dispose();
+      await this.context.terminateSelf();
+    } catch (error) {
+      this.exiting = false;
+      throw new Error('Cannot exit Farink: ' + (error as Error).message);
+    }
   }
 
   request(id: number, payload: string): void {
@@ -231,6 +241,7 @@ class TerminalBridge {
             reply = '{"ok":true,"value":false}';
             break;
           }
+          const page = request.args?.page;
           const notice: notificationManager.NotificationRequest = {
             id: id % 1000000000,
             content: {
@@ -238,6 +249,17 @@ class TerminalBridge {
               normal: { title: 'Farink', text: message }
             }
           };
+          try {
+            notice.wantAgent = await wantAgent.getWantAgent({
+              wants: [{ bundleName: this.context.abilityInfo.bundleName, abilityName: 'EntryAbility',
+                parameters: { farinkPage: page === 'transfers' || page === 'overview' ? page : '' } }],
+              operationType: wantAgent.OperationType.START_ABILITY,
+              requestCode: page === 'transfers' ? 1 : page === 'overview' ? 2 : 3,
+              wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+            });
+          } catch (error) {
+            console.warn('Farink notification action: ' + (error as Error).message);
+          }
           await notificationManager.publish(notice);
           reply = '{"ok":true,"value":true}';
           break;
@@ -411,9 +433,13 @@ class TerminalBridge {
     const permission: Permissions = 'ohos.permission.READ_PASTEBOARD';
     const manager = abilityAccessCtrl.createAtManager();
     const token = this.context.applicationInfo.accessTokenId;
-    if (manager.checkAccessTokenSync(token, permission) === 0) {
-      this.pasteboardDeclined = false;
-      return true;
+    try {
+      if (manager.checkAccessTokenSync(token, permission) === 0) {
+        this.pasteboardDeclined = false;
+        return true;
+      }
+    } catch (error) {
+      return false;
     }
     if (this.pasteboardDeclined) return false;
     if (!this.pasteboardPrompt) {
@@ -424,8 +450,12 @@ class TerminalBridge {
   }
 
   private async promptForPasteboard(permission: Permissions): Promise<boolean> {
-    const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context, [permission]);
-    this.pasteboardDeclined = result.authResults[0] !== 0;
+    try {
+      const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context, [permission]);
+      this.pasteboardDeclined = result.authResults[0] !== 0;
+    } catch (error) {
+      this.pasteboardDeclined = true;
+    }
     return !this.pasteboardDeclined;
   }
 
@@ -439,13 +469,21 @@ class TerminalBridge {
     const manager = abilityAccessCtrl.createAtManager();
     const token = this.context.applicationInfo.accessTokenId;
     if (prompt) {
-      const missing = permissions.filter((permission: Permissions) => manager.checkAccessTokenSync(token, permission) !== 0);
-      if (missing.length > 0) await manager.requestPermissionsFromUser(this.context, missing);
+      try {
+        const missing: Permissions[] = [];
+        for (const permission of permissions) {
+          if (manager.checkAccessTokenSync(token, permission) !== 0) missing.push(permission);
+        }
+        if (missing.length > 0) await manager.requestPermissionsFromUser(this.context, missing);
+      } catch (error) {
+        // Keep already granted folders available if the prompt fails.
+        console.warn('Farink folder permissions unavailable');
+      }
     }
     const roots: LocalRoot[] = [];
     for (let index = 0; index < permissions.length; index++) {
-      if (manager.checkAccessTokenSync(token, permissions[index]) !== 0) continue;
       try {
+        if (manager.checkAccessTokenSync(token, permissions[index]) !== 0) continue;
         if (index === 0) roots.push({ name: '下载', path: Environment.getUserDownloadDir(), kind: 'downloads' });
         else if (index === 1) roots.push({ name: '文档', path: Environment.getUserDocumentDir(), kind: 'documents' });
         else roots.push({ name: '桌面', path: Environment.getUserDesktopDir(), kind: 'desktop' });
@@ -496,81 +534,97 @@ class TerminalBridge {
   }
 
   private async saveText(content: string, fileName: string): Promise<string> {
-    const data = new util.TextEncoder().encodeInto(content);
-    if (data.byteLength > 8 * 1024 * 1024) {
-      return '{"ok":false,"error":{"code":"local","message":"文件超过 8 MB，无法导出"}}';
-    }
-    const options = new picker.DocumentSaveOptions();
-    options.newFileNames = [fileName];
-    const paths = await new picker.DocumentViewPicker(this.context).save(options);
-    if (paths.length === 0) return this.success(null);
-    const file = await fileIo.open(paths[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
     try {
-      let offset = 0;
-      while (offset < data.byteLength) {
-        const block = data.slice(offset, offset + 64 * 1024);
-        const written = await fileIo.write(file.fd, block.buffer);
-        if (written <= 0 || written > block.byteLength) throw new Error('Incomplete write');
-        offset += written;
+      const data = new util.TextEncoder().encodeInto(content);
+      if (data.byteLength > 8 * 1024 * 1024) {
+        return '{"ok":false,"error":{"code":"local","message":"文件超过 8 MB，无法导出"}}';
       }
-      await fileIo.fsync(file.fd);
-      if ((await fileIo.stat(file.fd)).size !== data.byteLength) throw new Error('Size mismatch');
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = [fileName];
+      const paths = await new picker.DocumentViewPicker(this.context).save(options);
+      if (paths.length === 0) return this.success(null);
+      const file = await fileIo.open(paths[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+      try {
+        let offset = 0;
+        while (offset < data.byteLength) {
+          const block = data.slice(offset, offset + 64 * 1024);
+          const written = await fileIo.write(file.fd, block.buffer);
+          if (written <= 0 || written > block.byteLength) throw new Error('Incomplete write');
+          offset += written;
+        }
+        await fileIo.fsync(file.fd);
+        if ((await fileIo.stat(file.fd)).size !== data.byteLength) throw new Error('Size mismatch');
+      } catch (error) {
+        return '{"ok":false,"error":{"code":"local","message":"文件未完整写入，请检查可用空间并重新导出"}}';
+      } finally {
+        await fileIo.close(file);
+      }
+      return this.success('文件管理器所选位置');
     } catch (error) {
-      return '{"ok":false,"error":{"code":"local","message":"文件未完整写入，请检查可用空间并重新导出"}}';
-    } finally {
-      await fileIo.close(file);
+      return '{"ok":false,"error":{"code":"local","message":"文件保存失败，请检查目录权限和可用空间"}}';
     }
-    return this.success('文件管理器所选位置');
   }
 
   private async selectConfig(): Promise<string> {
-    const options = new picker.DocumentSelectOptions();
-    options.maxSelectNumber = 1;
-    options.fileSuffixFilters = ['JSON|.json'];
-    const paths = await new picker.DocumentViewPicker(this.context).select(options);
-    if (paths.length === 0) return this.success(null);
-    const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
     try {
-      const size = (await fileIo.stat(file.fd)).size;
-      if (size > 8 * 1024 * 1024) {
-        return '{"ok":false,"error":{"code":"local","message":"备份文件超过 8 MB"}}';
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 1;
+      options.fileSuffixFilters = ['JSON|.json'];
+      const paths = await new picker.DocumentViewPicker(this.context).select(options);
+      if (paths.length === 0) return this.success(null);
+      const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
+      try {
+        const size = (await fileIo.stat(file.fd)).size;
+        if (size > 8 * 1024 * 1024) {
+          return '{"ok":false,"error":{"code":"local","message":"备份文件超过 8 MB"}}';
+        }
+        return this.success(await this.readTextFromFile(file.fd, size));
+      } finally {
+        await fileIo.close(file);
       }
-      return this.success(await this.readTextFromFile(file.fd, size));
-    } finally {
-      await fileIo.close(file);
+    } catch (error) {
+      return '{"ok":false,"error":{"code":"local","message":"无法读取备份文件，请检查文件权限和内容"}}';
     }
   }
 
   private async importPrivateKey(): Promise<string> {
-    const options = new picker.DocumentSelectOptions();
-    options.maxSelectNumber = 1;
-    const paths = await new picker.DocumentViewPicker(this.context).select(options);
-    if (paths.length === 0) return this.success(null);
-    const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
     try {
-      const size = (await fileIo.stat(file.fd)).size;
-      if (size < 1 || size > 128 * 1024) {
-        return '{"ok":false,"error":{"code":"local","message":"请选择有效的 SSH 私钥文件"}}';
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 1;
+      const paths = await new picker.DocumentViewPicker(this.context).select(options);
+      if (paths.length === 0) return this.success(null);
+      const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
+      try {
+        const size = (await fileIo.stat(file.fd)).size;
+        if (size < 1 || size > 128 * 1024) {
+          return '{"ok":false,"error":{"code":"local","message":"请选择有效的 SSH 私钥文件"}}';
+        }
+        const content = await this.readTextFromFile(file.fd, size);
+        const request: ImportedKeyRequest = { command: 'import_private_key', args: { name: file.name, content: content } };
+        return await this.service.request(JSON.stringify(request));
+      } finally {
+        await fileIo.close(file);
       }
-      const content = await this.readTextFromFile(file.fd, size);
-      const request: ImportedKeyRequest = { command: 'import_private_key', args: { name: file.name, content: content } };
-      return await this.service.request(JSON.stringify(request));
-    } finally {
-      await fileIo.close(file);
+    } catch (error) {
+      return '{"ok":false,"error":{"code":"local","message":"无法导入私钥，请检查文件权限和内容"}}';
     }
   }
 
   private async readTextFromFile(fd: number, size: number): Promise<string> {
-    const data = new Uint8Array(size);
-    let offset = 0;
-    while (offset < size) {
-      const block = new ArrayBuffer(Math.min(64 * 1024, size - offset));
-      const read = await fileIo.read(fd, block);
-      if (read <= 0) throw new Error('文件在读取期间发生变化');
-      data.set(new Uint8Array(block, 0, read), offset);
-      offset += read;
+    try {
+      const data = new Uint8Array(size);
+      let offset = 0;
+      while (offset < size) {
+        const block = new ArrayBuffer(Math.min(64 * 1024, size - offset));
+        const read = await fileIo.read(fd, block);
+        if (read <= 0) throw new Error('文件在读取期间发生变化');
+        data.set(new Uint8Array(block, 0, read), offset);
+        offset += read;
+      }
+      return util.TextDecoder.create('utf-8').decodeToString(data);
+    } catch (error) {
+      throw new Error('文件读取失败');
     }
-    return util.TextDecoder.create('utf-8').decodeToString(data);
   }
 
   dispose(): void {
@@ -630,6 +684,7 @@ function resourceResponse(url: string, resources: resourceManager.ResourceManage
 @Component
 struct Index {
   @StorageLink('farinkCustomTitleBar') @Watch('updateWindowState') private customTitleBar: boolean = false;
+  @StorageLink('farinkPage') @Watch('openPage') private requestedPage: string = '';
   @StorageProp('farinkForeground') @Watch('onForeground') private foregroundTick: number = 0;
   private controller: webview.WebviewController = new webview.WebviewController();
   private context?: common.UIAbilityContext;
@@ -695,6 +750,19 @@ struct Index {
     }
   }
 
+  private openPage(): void {
+    const page = this.requestedPage;
+    if (!this.pageReady || (page !== 'overview' && page !== 'settings' && page !== 'connections' && page !== 'transfers')) return;
+    this.requestedPage = '';
+    try {
+      this.controller.runJavaScript(
+        "window.farinkPage='" + page + "';window.dispatchEvent(new Event('farink-open-page'))"
+      ).catch(() => { console.warn('Farink page unavailable'); });
+    } catch (error) {
+      console.warn('Farink navigation: ' + (error as Error).message);
+    }
+  }
+
   private onForeground(): void {
     if (!this.pageReady) return;
     this.bridge?.notifyResume();
@@ -747,6 +815,7 @@ struct Index {
         .onInterceptRequest((event) => resourceResponse(event?.request.getRequestUrl() ?? '', this.context!.resourceManager))
         .onPageEnd(() => {
           this.pageReady = true;
+          this.openPage();
           this.updateWindowState();
         })
       if (this.customTitleBar) {

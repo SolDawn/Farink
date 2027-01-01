@@ -6,7 +6,7 @@ use russh::{client, ChannelMsg};
 
 use crate::models::{
     Connections, DiskInfo, DiskIo, GpuInfo, GpuProcess, InodeInfo, MemoryDetail, MonitorSnapshot,
-    NetInterface, NpuInfo, PressureInfo, Pressures, ProcessInfo, SwapInfo, TcpErrors, ThermalZone,
+    NetInterface, NpuInfo, NpuProcess, PressureInfo, Pressures, ProcessInfo, SwapInfo, TcpErrors, ThermalZone,
 };
 
 pub const FIRST_SAMPLE_DELAY: Duration = Duration::from_millis(600);
@@ -32,14 +32,17 @@ fn sampling_period_bounds_and_legacy_defaults() {
 
 /// On-demand query used only while the GPU-process dialog is open.
 const GPU_PROCESS_QUERY: &str = r#"
-nvidia-smi --query-gpu=uuid,index,name --format=csv,noheader,nounits 2>/dev/null
+nvidia-smi --query-gpu=uuid,index,name --format=csv,noheader,nounits 2>/dev/null || exit 1
 printf '\n__PSEP__\n'
-nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits 2>/dev/null | while IFS=, read -r uuid pid mem; do
+apps=$(nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits 2>/dev/null) || exit 1
+printf '%s\n' "$apps" | while IFS=, read -r uuid pid mem; do
+  [ -n "$uuid" ] || continue
   pid=$(echo "$pid" | tr -d ' ')
   mem=$(echo "$mem" | tr -d ' ')
   info=$(ps -p "$pid" -o user=,args= 2>/dev/null)
   printf '%s\t%s\t%s\t%s\n' "$uuid" "$pid" "$mem" "$info"
 done
+printf '\n__FARINK_GPU_END__\n'
 "#;
 
 /// The metrics one sample needs. Unknown ids are ignored.
@@ -194,7 +197,7 @@ pub async fn collect<H: client::Handler>(
 }
 
 /// Runs a one-shot remote script and returns its combined output.
-async fn exec_script<H: client::Handler>(
+pub(crate) async fn exec_script<H: client::Handler>(
     handle: &client::Handle<H>,
     script: &str,
     timeout: Duration,
@@ -232,11 +235,73 @@ async fn exec_script<H: client::Handler>(
     result.map_err(|_| timeout_error())?
 }
 
+// Keep process names out of background snapshots. Only query on explicit request.
+pub async fn list_npu_processes<H: client::Handler>(
+    handle: &client::Handle<H>,
+) -> Result<Vec<NpuProcess>, String> {
+    let script = r#"if command -v timeout >/dev/null 2>&1; then
+  timeout 6 npu-smi info
+else
+  npu-smi info
+fi && printf '\n__FARINK_NPU_END__\n'"#;
+    let raw = exec_script(handle, script, Duration::from_secs(9)).await?;
+    let table = raw.trim_end().strip_suffix("__FARINK_NPU_END__")
+        .ok_or("无法运行 npu-smi info")?;
+    parse_npu_processes(table)
+}
+
+fn parse_npu_processes(raw: &str) -> Result<Vec<NpuProcess>, String> {
+    let mut rows = Vec::new();
+    let mut header = false;
+    let mut empty = false;
+    let mut invalid = false;
+    for line in raw.lines() {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("process id") && lower.contains("process name") {
+            header = true;
+            continue;
+        }
+        if !header || !line.trim_start().starts_with('|') {
+            continue;
+        }
+        if lower.contains("no running process") || lower.contains("no process") {
+            empty = true;
+            continue;
+        }
+        let mut parts = line.trim().trim_matches('|').split('|').map(str::trim);
+        let mut ids = parts.next().unwrap_or_default().split_whitespace();
+        let (Some(card), Some(chip), Some(pid), Some(name)) = (
+            ids.next().and_then(|n| n.parse::<u32>().ok()),
+            ids.next().and_then(|n| n.parse::<u32>().ok()),
+            parts.next().and_then(|n| n.parse::<u32>().ok()),
+            parts.next(),
+        ) else {
+            invalid = true;
+            continue;
+        };
+        let memory_mb = parts.next().and_then(|v| v.split_whitespace().next())
+            .and_then(|n| n.parse().ok());
+        rows.push(NpuProcess {
+            chip_id: format!("{card}.{chip}"),
+            pid,
+            name: name.chars().filter(|c| !c.is_control()).take(128).collect(),
+            memory_mb,
+        });
+    }
+    if !header || (rows.is_empty() && invalid && !empty) {
+        return Err("无法识别 NPU 进程表".into());
+    }
+    rows.sort_by_key(|p| std::cmp::Reverse(p.memory_mb));
+    Ok(rows)
+}
+
 pub async fn list_gpu_processes<H: client::Handler>(
     handle: &client::Handle<H>,
 ) -> Result<Vec<GpuProcess>, String> {
     let raw = exec_script(handle, GPU_PROCESS_QUERY, Duration::from_secs(10)).await?;
-    Ok(parse_gpu_processes(&raw))
+    let table = raw.trim_end().strip_suffix("__FARINK_GPU_END__")
+        .ok_or("无法读取 nvidia-smi 进程列表")?;
+    Ok(parse_gpu_processes(table))
 }
 
 impl Cursor {
@@ -717,7 +782,11 @@ fn parse_npus(section: &str) -> Vec<NpuInfo> {
     };
     let mut devices = Vec::new();
     let mut card = None;
+    let mut hbm_column = None;
     for line in section.lines().take(512) {
+        if line.contains("AICore") {
+            hbm_column = line.contains("HBM").then_some(if line.contains("Memory-Usage") { 2 } else { 1 });
+        }
         if line.contains("Process") {
             break;
         }
@@ -756,17 +825,20 @@ fn parse_npus(section: &str) -> Vec<NpuInfo> {
         // Accept both "123 / 456" and "123/456".
         let mut parts = usage.split('/');
         let mut left = parts.next().unwrap_or_default();
-        for right in parts {
+        let mut hbm = false;
+        for (column, right) in parts.enumerate() {
             let used = left.split_whitespace().next_back().and_then(number);
             let total = right.split_whitespace().next().and_then(number);
             if let (Some(used), Some(total)) = (used, total) {
                 if total > 0.0 && used <= total {
                     memory = (Some(used), Some(total));
+                    hbm = hbm_column == Some(column + 1);
                 }
             }
             left = right;
         }
         devices.push(NpuInfo {
+            hbm,
             id: format!("{npu}.{index}"),
             name: name.to_owned(),
             health: health.to_owned(),
@@ -794,7 +866,7 @@ fn parse_gpus(section: &str, extras: &HashMap<u32, GpuExtra>) -> Vec<GpuInfo> {
                 index,
                 name: parts[1].to_string(),
                 util: parts[2].parse().unwrap_or(0.0),
-                vram_used: parts[3].parse::<f32>().unwrap_or(0.0) / 1024.0,
+                vram_used: parts[3].parse::<f32>().ok().filter(|n| n.is_finite() && *n >= 0.0).map(|n| n / 1024.0),
                 vram_total: parts[4].parse::<f32>().unwrap_or(0.0) / 1024.0,
                 temp: parts[5].parse().unwrap_or(0.0),
                 power: extra.power,
@@ -994,7 +1066,7 @@ fn parse_gpu_processes(raw: &str) -> Vec<GpuProcess> {
             }
             let uuid = parts[0].trim();
             let pid = parts[1].trim().parse::<u32>().ok()?;
-            let used_memory = parts[2].trim().parse::<f32>().unwrap_or(0.0);
+            let used_memory = parts[2].trim().parse::<f32>().ok().filter(|n| n.is_finite() && *n >= 0.0);
             let info = parts[3].trim();
             let gpu = gpus.iter().find(|(gpu_uuid, _, _)| gpu_uuid == uuid)?;
 
@@ -1021,9 +1093,8 @@ fn parse_gpu_processes(raw: &str) -> Vec<GpuProcess> {
         .collect();
 
     processes.sort_by(|a, b| {
-        a.gpu_index
-            .cmp(&b.gpu_index)
-            .then(b.used_memory.total_cmp(&a.used_memory))
+        b.used_memory.unwrap_or(-1.0).total_cmp(&a.used_memory.unwrap_or(-1.0))
+            .then(a.gpu_index.cmp(&b.gpu_index))
     });
     processes
 }
@@ -1031,6 +1102,33 @@ fn parse_gpu_processes(raw: &str) -> Vec<GpuProcess> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gpu_processes_match_driver_ids_and_sort_unknown_memory_last() {
+        let rows = parse_gpu_processes(
+            "GPU-a, 2, A100\nGPU-b, 7, H100\n__PSEP__\nGPU-a\t44\tN/A\tuser python\nGPU-b\t45\t4096\tbob train\n",
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].gpu_index, 7);
+        assert_eq!(rows[0].used_memory, Some(4096.0));
+        assert_eq!(rows[1].used_memory, None);
+    }
+
+    #[test]
+    fn ascend_processes_preserve_chip_ids_and_missing_memory() {
+        let header = "| NPU Chip | Process id | Process name | Process memory(MB) |";
+        let rows = parse_npu_processes(&format!(
+            "{header}\n| 7 1 | 32 | worker A | NA |\n| 0 0 | 32 | python | 10240 |"
+        )).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].memory_mb, Some(10240));
+        assert_eq!(rows[1].chip_id, "7.1");
+        assert_eq!(rows[1].name, "worker A");
+        assert_eq!(rows[1].memory_mb, None);
+        assert!(parse_npu_processes(&format!("{header}\n| No running processes found |")).unwrap().is_empty());
+        assert!(parse_npu_processes("permission denied").is_err());
+        assert!(parse_npu_processes(&format!("{header}\n| bad format |")).is_err());
+    }
 
     #[test]
     fn ascend_is_independent_of_nvidia_and_handles_driver_variants() {
@@ -1053,6 +1151,8 @@ mod tests {
         assert_eq!(devices[0].name, "910B1");
         assert_eq!(devices[0].util, Some(57.0));
         assert_eq!(devices[0].memory_used, Some(40000.0));
+        assert!(devices[0].hbm);
+        assert!(!devices[1].hbm);
         assert_eq!(devices[0].memory_total, Some(65536.0));
         assert_eq!(devices[1].power, None);
         assert_eq!(devices[1].util, None);

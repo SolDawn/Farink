@@ -41,7 +41,7 @@ export function useAppExit(closeToBackground: boolean) {
     }
   }, []);
   const requestClose = useCallback(() => {
-    if (isHarmony || !closeToBackground) openCloseDialog();
+    if (!closeToBackground) openCloseDialog();
     else void hideInBackground();
   }, [closeToBackground, hideInBackground, openCloseDialog]);
 

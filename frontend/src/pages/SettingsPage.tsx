@@ -9,11 +9,12 @@ import {
 } from "react";
 import { hasNativeHost, isHarmony, isMac, getVersion, invoke, writeText } from "../lib/platform";
 import { randomUuid } from "../lib/uuid";
-import { RELEASE_NOTES } from "../lib/releaseNotes";
+import { HARMONY_RELEASE_NOTES, RELEASE_NOTES } from "../lib/releaseNotes";
 import {
   ALERTS,
   DIRECTORY_VIEWS,
   METRIC_CHILDREN,
+  metricVisible,
   MONITOR_BLOCKS,
   MONITOR_GROUPS,
   NET_UNITS,
@@ -278,7 +279,7 @@ function ReviewCommandImport({ plan, busy, onCancel, onImport }: {
 
 const searchTopics = (): Record<SectionId, string[]> => ({
   appearance: [tr("界面语言"), tr("界面主题"), tr("终端颜色模式")],
-  general: [...(!isHarmony ? [tr("关闭窗口时在后台运行")] : []), tr("系统通知"), tr("退出 Farink")],
+  general: [tr("关闭窗口时在后台运行"), tr("系统通知"), tr("退出 Farink")],
   monitor: [tr("前台采样间隔"), tr("网速单位"), tr("告警历史"), tr("监控指标"), tr("工作区卡片顺序"), tr("阈值告警")],
   terminal: [tr("断线重连"), tr("记住终端布局"), tr("新建终端时定位主目录"), tr("选中即复制"), tr("命令记录"), tr("常用命令"), tr("命令补全")],
   directory: [tr("目录视图"), tr("上传排除规则")],
@@ -344,7 +345,8 @@ export function SettingsPage({
   const [cardOrderNotice, setCardOrderNotice] = useState("");
   const [version, setVersion] = useState("");
   const releaseNotesRef = useRef<HTMLDialogElement>(null);
-  const currentRelease = RELEASE_NOTES.find((entry) => entry.version === version);
+  const currentRelease = (isHarmony && HARMONY_RELEASE_NOTES.find((entry) => entry.version === version))
+    || RELEASE_NOTES.find((entry) => entry.version === version);
   const release = language === "en" ? currentRelease?.english ?? currentRelease : currentRelease;
   const [completions, setCompletions] = useState(listCompletionCommands);
   const [completionForm, setCompletionForm] = useState<{ command: string; previous?: CompletionCommand } | null>(null);
@@ -645,7 +647,7 @@ export function SettingsPage({
       .catch(() => onNotify(tr("复制公钥失败"), "error"));
   };
 
-  const cardOrder = settings.order.filter((id) => !SUB_METRICS.includes(id));
+  const cardOrder = settings.order.filter((id) => !SUB_METRICS.includes(id) && metricVisible(settings, id));
   const metricLabel = (id: MonitorBlockId) => MONITOR_BLOCKS.find((item) => item.id === id)?.label ?? id;
 
   useLayoutEffect(() => {
@@ -660,7 +662,7 @@ export function SettingsPage({
     cards.splice(from, 1);
     cards.splice(to, 0, id);
     let index = 0;
-    const order = settings.order.map((item) => SUB_METRICS.includes(item) ? item : cards[index++]);
+    const order = settings.order.map((item) => cardOrder.includes(item) ? cards[index++] : item);
     onChange({ ...settings, order });
     setCardOrderNotice(tr("{0}已移动到第 {1} 位", metricLabel(id), to + 1));
   };
@@ -875,20 +877,18 @@ export function SettingsPage({
 
             {section === "general" && (
               <SettingsCard>
-                {!isHarmony && (
-                  <SettingsRow
+                <SettingsRow
+                  label={tr("关闭窗口时在后台运行")}
+                  htmlFor="close-to-background"
+                  description={isHarmony ? tr("窗口收起后可从程序坞恢复。系统可能暂停后台会话，传输时会申请后台运行。") : tr("开启后，关闭窗口会保留正在使用的 SSH 会话、传输和隧道。")}
+                >
+                  <SettingsSwitch
+                    id="close-to-background"
                     label={tr("关闭窗口时在后台运行")}
-                    htmlFor="close-to-background"
-                    description={tr("开启后，关闭窗口会保留正在使用的 SSH 会话、传输和隧道。")}
-                  >
-                    <SettingsSwitch
-                      id="close-to-background"
-                      label={tr("关闭窗口时在后台运行")}
-                      checked={closeToBackground}
-                      onChange={onCloseToBackgroundChange}
-                    />
-                  </SettingsRow>
-                )}
+                    checked={closeToBackground}
+                    onChange={onCloseToBackgroundChange}
+                  />
+                </SettingsRow>
                 <NotificationSetting />
                 <SettingsRow label={tr("退出 Farink")} description={tr("关闭所有连接并结束后台运行。")}>
                   <button className="btn danger" type="button" onClick={onRequestExit}><Icon name="power" size={14} />{tr("退出")}</button>
@@ -960,7 +960,7 @@ export function SettingsPage({
                     })}
                   </div>
                 </SettingsCard>
-                <SettingsCard title={tr("工作区卡片顺序")} description={tr("拖动左侧手柄调整顺序。")}>
+                <SettingsCard title={tr("工作区卡片顺序")} description={cardOrder.length ? tr("仅排列已选主卡片。拖动手柄或使用 ↑ / ↓ 调整顺序。") : tr("请先在上方选择监控指标。")}>
                   <ol className="settings-order" data-drop-end={cardDrag?.boundary === cardOrder.length || undefined}>
                     {cardOrder.map((id, index) => (
                       <li

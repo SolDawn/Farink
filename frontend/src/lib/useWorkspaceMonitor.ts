@@ -28,19 +28,6 @@ function nextMonitorGeneration() {
   return monitorGeneration;
 }
 
-interface GpuStat {
-  name: string;
-  util: number;
-  vramUsed: number;
-  vramTotal: number;
-  temp: number;
-  power?: number;
-  fan?: number;
-  memTemp?: number;
-  enc?: number;
-  dec?: number;
-}
-
 interface MonitorState {
   cpu: number;
   cpuTemp: number | null;
@@ -51,7 +38,7 @@ interface MonitorState {
   netDown: number;
   load: [number, number, number];
   cores: number[];
-  gpus: GpuStat[];
+  gpus: MonitorSnapshot["gpus"];
   npus: MonitorNpu[];
   npuHistory: Record<string, number[]>;
   disks: DiskStat[];
@@ -66,7 +53,7 @@ interface MonitorState {
   inodes: MonitorInode[];
   iowait: number | null;
   hotZones: MonitorThermalZone[];
-  gpuHistory: number[][];
+  gpuHistory: Record<string, number[]>;
   sampleTimes: number[];
   cpuHistory: number[];
   memoryHistory: number[];
@@ -106,7 +93,7 @@ function initialMonitor(): MonitorState {
     inodes: [],
     iowait: null,
     hotZones: [],
-    gpuHistory: [],
+    gpuHistory: {},
     sampleTimes: [],
     cpuHistory: [],
     memoryHistory: [],
@@ -120,22 +107,10 @@ function pushHistory(values: number[], value: number) {
 }
 
 function mergeSnapshot(prev: MonitorState, snapshot: BackendSnapshot, receivedAt: number): MonitorState {
-  const gpus = snapshot.gpus.map((gpu, index) => ({
-    name: gpu.name || `GPU ${index}`,
-    util: gpu.util,
-    vramUsed: gpu.vramUsed,
-    vramTotal: gpu.vramTotal || 1,
-    temp: gpu.temp,
-    power: gpu.power,
-    fan: gpu.fan,
-    memTemp: gpu.memTemp,
-    enc: gpu.enc,
-    dec: gpu.dec,
-  }));
-
-  const gpuHistory = gpus.map((gpu, index) =>
-    pushHistory(prev.gpuHistory[index] ?? [], gpu.util)
-  );
+  const gpus = snapshot.gpus;
+  const gpuHistory = Object.fromEntries(gpus.map(gpu => [
+    gpu.index, pushHistory(prev.gpuHistory[gpu.index] ?? [], gpu.util),
+  ]));
 
   return {
     ...prev,
@@ -193,7 +168,11 @@ export function useWorkspaceMonitor(sessionId: string | null, monitorSettings: M
     for (const { id } of ALERTS) {
       const next = monitorSettings.alerts[id];
       const prev = previousRules.current[id];
-      if (!next?.enabled || prev?.value !== next.value || !prev?.enabled) delete alertStateRef.current[id];
+      if (!next?.enabled || prev?.value !== next.value || !prev?.enabled) {
+        for (const key of Object.keys(alertStateRef.current)) {
+          if (key === id || key.startsWith(id + ":")) delete alertStateRef.current[key];
+        }
+      }
     }
     previousRules.current = monitorSettings.alerts;
   }, [monitorSettings.alerts]);
@@ -202,7 +181,7 @@ export function useWorkspaceMonitor(sessionId: string | null, monitorSettings: M
   // side effect of receiving a snapshot.
   const checkAlerts = (snapshot: BackendSnapshot) => {
     const now = Date.now();
-    const readings: Record<AlertId, number | null> = {
+    const readings: Partial<Record<AlertId, number | null>> = {
       cpu: snapshot.cpu,
       memory: snapshot.memory,
       disk: peak(snapshot.disks, (disk) => disk.percent),
@@ -210,26 +189,41 @@ export function useWorkspaceMonitor(sessionId: string | null, monitorSettings: M
       temp: snapshot.cpuTemp,
       npu: peak(snapshot.npus ?? [], (chip) => chip.util),
     };
-
-    for (const alert of ALERTS) {
+    const seen = new Set<string>();
+    const check = (alert: typeof ALERTS[number], value: number | null, device = "") => {
+      const key = device ? alert.id + ":" + device : alert.id;
+      seen.add(key);
       const rule = monitorSettings.alerts[alert.id];
-      const value = readings[alert.id];
-      if (!rule?.enabled || value == null || !Number.isFinite(value)) {
-        const prior = alertStateRef.current[alert.id];
-        if (prior) prior.streak = 0;
-        continue;
-      }
-
-      const state = alertStateRef.current[alert.id] ?? { streak: 0, last: 0 };
-      state.streak = value >= rule.value ? state.streak + 1 : 0;
-      if (state.streak >= ALERT_STREAK && now - state.last > ALERT_COOLDOWN_MS) {
+      const state = alertStateRef.current[key] ?? { streak: 0, last: 0 };
+      state.streak = value != null && Number.isFinite(value) && value >= rule.value ? state.streak + 1 : 0;
+      if (value != null && state.streak >= ALERT_STREAK && now - state.last > ALERT_COOLDOWN_MS) {
         state.last = now;
         state.streak = 0;
         const text = tr("{0} {1}{2}，超过阈值 {3}{4}", alert.label, value.toFixed(0), alert.unit, rule.value, alert.unit);
-        onAlert(name, text);
+        onAlert(name, device ? device + " · " + text : text);
         systemNotify("monitor");
       }
-      alertStateRef.current[alert.id] = state;
+      alertStateRef.current[key] = state;
+    };
+    for (const alert of ALERTS) {
+      if (!monitorSettings.alerts[alert.id]?.enabled) continue;
+      if (alert.id === "gpuTemp" || alert.id === "gpuMemory") {
+        for (const gpu of snapshot.gpus) {
+          const used = gpu.vramTotal > 0 && gpu.vramUsed != null ? gpu.vramUsed / gpu.vramTotal * 100 : null;
+          check(alert, alert.id === "gpuTemp" ? gpu.temp : used, "GPU " + gpu.index);
+        }
+      } else if (alert.id === "npuTemp" || alert.id === "npuMemory") {
+        for (const chip of snapshot.npus ?? []) {
+          const used = chip.memoryTotal && chip.memoryUsed != null ? chip.memoryUsed / chip.memoryTotal * 100 : null;
+          check(alert, alert.id === "npuTemp" ? chip.temp : used, "NPU " + chip.id);
+        }
+      } else check(alert, readings[alert.id] ?? null);
+    }
+    for (const [key, prior] of Object.entries(alertStateRef.current)) {
+      if (!seen.has(key)) {
+        prior.streak = 0;
+        if (now - prior.last > ALERT_COOLDOWN_MS) delete alertStateRef.current[key];
+      }
     }
   };
 
@@ -271,6 +265,15 @@ export function useWorkspaceMonitor(sessionId: string | null, monitorSettings: M
       const delay = Math.min(30_000, 2_000 * 2 ** Math.min(retryCount.current++, 4));
       timer = window.setTimeout(() => setRetryTick((n) => n + 1), delay);
     };
+    // Wake only a failed subscription. Healthy streams survive focus changes.
+    const wakeRetry = () => {
+      if (!active || timer === undefined) return;
+      window.clearTimeout(timer);
+      timer = undefined;
+      setRetryTick((n) => n + 1);
+    };
+    window.addEventListener("online", wakeRetry);
+    window.addEventListener("farink-resume", wakeRetry);
     channel.onFailure = scheduleRetry;
     channel.onmessage = (sample) => {
       if (!active) return;
@@ -295,6 +298,8 @@ export function useWorkspaceMonitor(sessionId: string | null, monitorSettings: M
     return () => {
       active = false;
       window.clearTimeout(timer);
+      window.removeEventListener("online", wakeRetry);
+      window.removeEventListener("farink-resume", wakeRetry);
       channel.onFailure = undefined;
       publishSummary(sessionId, metrics, null);
       channel.onmessage = () => undefined;

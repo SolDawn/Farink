@@ -1,5 +1,5 @@
 import { tr } from "./i18n";
-import { hasNativeHost, invoke } from "./platform";
+import { hasNativeHost, invoke, isHarmony } from "./platform";
 import { readPreference, writePreference } from "./preferences";
 
 const key = "farink.systemNotifications";
@@ -38,7 +38,8 @@ export function systemNotify(type: Notice) {
   const now = performance.now();
   if (now - (lastSent.get(type) ?? -Infinity) < 3000) return;
   lastSent.set(type, now);
-  void invoke<boolean>("show_system_notification", { text: tr(messages[type]) }).catch(() => false);
+  const page = type === "monitor" ? "overview" : type.startsWith("command") ? "" : "transfers";
+  void invoke<boolean>("show_system_notification", { text: tr(messages[type]), ...(isHarmony ? { page } : {}) }).catch(() => false);
 }
 
 export function notifyLongCommand(code: number | null, duration: number) {

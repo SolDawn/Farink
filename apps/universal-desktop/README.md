@@ -36,7 +36,7 @@ macOS 使用系统钥匙串保存选择记住的凭据。相关数据位置见 [
 
 维护者可在 [Verify macOS 工作流](../../.github/workflows/macos.yml)中手动运行构建。工作流会测试桌面集成，检查应用版本和架构，并只读挂载 DMG 核对其中的应用。成功后可在该次 GitHub Actions 运行的 **Artifacts** 中下载 `Farink_<版本>_macOS_arm64-unnotarized`，保留 14 天。
 
-**此镜像仅供验证。** 它未使用 Apple Developer ID 签名，未经 Apple 公证，已关闭在线更新。工作流不会将它发布到 GitHub Releases。压缩包内附源码提交号、项目许可和第三方组件声明。解压后在该目录中运行以下命令校验文件完整性。
+**此镜像使用临时签名。** 它未使用 Apple Developer ID 签名，未经 Apple 公证，已关闭在线更新。工作流仅生成构建产物，维护者核对同一标签后可将 DMG 手动附加到 GitHub Release。压缩包内附源码提交号、项目许可和第三方组件声明。解压后在该目录中运行以下命令校验文件完整性。
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt

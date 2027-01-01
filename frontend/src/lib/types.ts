@@ -299,7 +299,7 @@ export interface MonitorGpu {
   index: number;
   name: string;
   util: number;
-  vramUsed: number;
+  vramUsed: number | null;
   vramTotal: number;
   temp: number;
   /** 只有开启 GPU 扩展并受 nvidia-smi 支持时才有。 */
@@ -316,7 +316,7 @@ export interface MonitorGpuProcess {
   pid: number;
   user: string;
   command: string;
-  usedMemory: number;
+  usedMemory: number | null;
 }
 
 export interface MonitorDisk {
@@ -397,6 +397,7 @@ export interface MonitorThermalZone {
 }
 
 export interface MonitorNpu {
+  hbm?: boolean;
   id: string;
   name: string;
   health: string;

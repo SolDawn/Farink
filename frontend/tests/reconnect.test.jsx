@@ -64,3 +64,19 @@ test("a cancelled countdown cannot be revived by returning to the app", () => {
   resume();
   expect(result.current.reconnectTick).toBe(1);
 });
+
+test("network restoration wakes a pending retry once and respects cancellation", () => {
+  vi.useFakeTimers();
+  const { result } = renderHook(() => useTerminalReconnect(true, { current: vi.fn() }));
+  const online = () => act(() => window.dispatchEvent(new Event("online")));
+  const schedule = () => act(() => { result.current.scheduleReconnect({ write: vi.fn() }); });
+  schedule();
+  online();
+  online();
+  act(() => vi.runAllTimers());
+  expect(result.current.reconnectTick).toBe(1);
+  schedule();
+  act(() => result.current.cancelRetry());
+  online();
+  expect(result.current.reconnectTick).toBe(1);
+});

@@ -12,6 +12,7 @@ export interface QuickSwitchEntry {
 }
 
 export interface WorkspaceSwitcher {
+  targets?: (visibleOnly?: boolean) => import("./CommandBroadcast").BroadcastTarget[];
   unsavedFiles: () => string[];
   pendingTransfers: () => number;
   tabs: () => { id: number; title: string; kind?: "terminal" | "file"; path?: string }[];

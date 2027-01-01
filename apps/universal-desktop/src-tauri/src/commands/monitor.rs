@@ -96,3 +96,21 @@ pub async fn list_gpu_processes(
     let transport = get_workspace_transport(&state, &session_id)?;
     monitor::list_gpu_processes(&transport.handle).await.map_err(AppError::ssh_only)
 }
+
+#[tauri::command]
+pub async fn list_npu_processes(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<Vec<farink_core::models::NpuProcess>> {
+    let transport = get_workspace_transport(&state, &session_id)?;
+    monitor::list_npu_processes(&transport.handle).await.map_err(AppError::ssh_only)
+}
+
+#[tauri::command]
+pub async fn host_operation(
+    state: State<'_, AppState>, session_id: String, action: String, target: String, query: String,
+) -> AppResult<String> {
+    let transport = get_workspace_transport(&state, &session_id)?;
+    farink_core::operations::run(&transport.handle, &action, &target, &query)
+        .await.map_err(AppError::ssh_only)
+}

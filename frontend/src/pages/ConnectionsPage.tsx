@@ -1,11 +1,12 @@
 import { tr, useLanguage } from "../lib/i18n.ts";
 import { useMonitorSummary } from "../lib/monitorSummary";
+import { SavedWorkspace } from "../components/SavedWorkspace";
 import { MonitorOverview } from "../components/MonitorOverview";
 import { ConnectionList } from "../components/ConnectionList";
 import { HiddenConnections } from "../components/HiddenConnections";
 import { ConnectionBatch } from "../components/ConnectionBatch";
 import { readPreference, writePreference } from "../lib/preferences";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isHarmony, writeText } from "../lib/platform";
 import type { Connection, ToastLevel, WorkspaceLink } from "../lib/types";
 import { sameDestination } from "../lib/workspaceAuth";
@@ -16,6 +17,10 @@ import { errorMessage, type ErrorInfo } from "../lib/error";
 
 interface ConnectionsPageProps {
   recent: string[];
+  onResumeGroup?: (hosts: Connection[]) => void;
+  onBroadcast?: () => void;
+  panelRequest?: "overview" | "transfers" | null;
+  onPanelOpened?: () => void;
   visits?: Record<string, number>;
   onDuplicate: (connection: Connection) => void;
   onBatch: (item: Connection, group: string | null) => Promise<void | "removed" | "hidden" | "jumpHost">;
@@ -39,6 +44,7 @@ interface ConnectionsPageProps {
 }
 
 export function ConnectionsPage({
+  panelRequest, onPanelOpened, onBroadcast, onResumeGroup,
   connections,
   sessions,
   links,
@@ -63,6 +69,13 @@ export function ConnectionsPage({
   const [sort, setSort] = useState(() => readPreference("farink.connectionSort") || "favorite");
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  useEffect(() => {
+    if (panelRequest === "transfers") setOverviewOpen(false);
+    if (panelRequest === "overview") {
+      setOverviewOpen(sessions.length > 0);
+      onPanelOpened?.();
+    }
+  }, [panelRequest]);
   const [batch, setBatch] = useState(false);
   const live = useMemo(() => new Map(sessions.map((item) => [item.id, item])), [sessions]);
   const [group, setGroup] = useState("");
@@ -145,6 +158,9 @@ export function ConnectionsPage({
           </div>
           <div className="home-ssh-actions">
             {onMigrate && <button className="btn ghost" type="button" onClick={onMigrate}>{tr("迁移旧连接")}</button>}
+            {onResumeGroup && <SavedWorkspace sessions={sessions} connections={connections} restore={onResumeGroup} />}
+            {sessions.length > 1 && onBroadcast && <button className="btn small" type="button"
+              onClick={onBroadcast}>{tr("同步输入")}</button>}
             {onRestore && <button className="btn small ghost" onClick={() => setHiddenOpen(true)}>{tr("已隐藏")}</button>}
             {onRestore && hiddenOpen && <HiddenConnections reload={onRestore} close={() => setHiddenOpen(false)} />}
             {onRefresh && (

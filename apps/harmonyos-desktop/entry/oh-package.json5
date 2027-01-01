@@ -1,5 +1,5 @@
 {
   "name": "entry",
-  "version": "1.5.1",
+  "version": "2.0.0",
   "dependencies": { "libfarink_native.so": "file:./src/main/cpp/types/libfarink_native" }
 }

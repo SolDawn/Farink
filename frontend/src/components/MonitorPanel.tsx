@@ -1,11 +1,12 @@
 import { tr, useLanguage, getLanguage } from "../lib/i18n.ts";
-import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { hasNativeHost, invoke } from "../lib/platform";
-import { SUB_METRICS, formatNet, metricVisible, type MonitorBlockId, type MonitorSettings } from "../lib/settings";
+import { readPreference, writePreference } from "../lib/preferences";
+import { memo, useState, type ReactNode } from "react";
+import { hasNativeHost } from "../lib/platform";
+import { MONITOR_BLOCKS, SUB_METRICS, formatNet, metricVisible, type MonitorBlockId, type MonitorSettings } from "../lib/settings";
 import { useWorkspaceMonitor } from "../lib/useWorkspaceMonitor";
-import type { MonitorGpuProcess, WorkspaceLink, ToastLevel } from "../lib/types";
+import type { WorkspaceLink, ToastLevel } from "../lib/types";
 import type { SessionStatus } from "./TerminalTabs";
-import { errorMessage } from "../lib/error";
+import { AcceleratorPanel } from "./AcceleratorPanel";
 import { TrendChart } from "./TrendChart";
 import { Icon } from "./Icon";
 
@@ -14,32 +15,10 @@ function formatBytes(value: number) {
   return gb >= 1024 ? `${(gb / 1024).toFixed(2)} TB` : `${gb.toFixed(1)} GB`;
 }
 
-function formatGb(value: number) {
-  return value >= 10 ? value.toFixed(0) : value.toFixed(1);
-}
-
 /** 磁盘 IO 的后端单位是 KiB/s。 */
 function formatKib(value: number) {
   if (value >= 1024) return `${(value / 1024).toFixed(1)} MB/s`;
   return `${value.toFixed(0)} KB/s`;
-}
-
-function groupGpuProcesses(processes: MonitorGpuProcess[]) {
-  const groups = new Map<
-    number,
-    { index: number; name: string; items: MonitorGpuProcess[] }
-  >();
-  for (const process of processes) {
-    const group =
-      groups.get(process.gpuIndex) ?? {
-        index: process.gpuIndex,
-        name: process.gpuName,
-        items: [],
-      };
-    group.items.push(process);
-    groups.set(process.gpuIndex, group);
-  }
-  return [...groups.values()].sort((a, b) => a.index - b.index);
 }
 
 /** Disk usage hue: green when mostly free, orange past half, red near full. */
@@ -84,6 +63,7 @@ function MonitorReading({ value, unit, tone }: {
 }
 
 interface MonitorPanelProps {
+  hostId?: string;
   name: string;
   open: boolean;
   visible: boolean;
@@ -95,9 +75,11 @@ interface MonitorPanelProps {
 }
 
 export const MonitorPanel = memo(function MonitorPanel({
-  name, open, visible, link, connectionStatus, monitorSettings, onAlert, onNotify,
+  hostId, name, open, visible, link, connectionStatus, monitorSettings, onAlert,
 }: MonitorPanelProps) {
   useLanguage();
+  const foldKey = "farink.fold." + (hostId ?? name);
+  const [folded, setFolded] = useState(() => new Set(readPreference(foldKey)?.split(",").filter(Boolean)));
   const sessionId = link?.id ?? null;
   const latencyMs = link?.latencyMs ?? null;
   const latencyHistory = link?.latencyHistory ?? [];
@@ -105,47 +87,6 @@ export const MonitorPanel = memo(function MonitorPanel({
   const { monitor, hasSnapshot, monitorStale, retryMonitor } = useWorkspaceMonitor(
     sessionId, monitorSettings, visible && open && hasHostCards, name, onAlert);
   const [coresOpen, setCoresOpen] = useState(false);
-  const [gpuProcOpen, setGpuProcOpen] = useState(false);
-  const [gpuProcLoading, setGpuProcLoading] = useState(false);
-  const [gpuProcError, setGpuProcError] = useState("");
-  const [gpuProcList, setGpuProcList] = useState<MonitorGpuProcess[]>([]);
-  const gpuRequest = useRef(0);
-  useEffect(() => {
-    setGpuProcOpen(false);
-    setGpuProcList([]);
-    return () => { gpuRequest.current++; };
-  }, [sessionId]);
-
-  const loadGpuProcesses = () => {
-    if (!sessionId) return;
-    const request = ++gpuRequest.current;
-    setGpuProcLoading(true);
-    setGpuProcError("");
-    void invoke<MonitorGpuProcess[]>("list_gpu_processes", { sessionId })
-      .then((list) => { if (gpuRequest.current === request) setGpuProcList(list); })
-      .catch((error) => {
-        if (gpuRequest.current !== request) return;
-        const message = errorMessage(error);
-        setGpuProcError(message);
-        onNotify(tr("读取 GPU 进程失败：{0}", message), "error");
-      })
-      .finally(() => { if (gpuRequest.current === request) setGpuProcLoading(false); });
-  };
-
-  const openGpuProcesses = () => {
-    setGpuProcOpen(true);
-    loadGpuProcesses();
-  };
-
-  useEffect(() => {
-    if (!gpuProcOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setGpuProcOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [gpuProcOpen]);
-
   // Keep the alert subscription alive when the panel is collapsed.
   const [samples, setSamples] = useState(40);
   const [search, setSearch] = useState("");
@@ -267,121 +208,16 @@ export const MonitorPanel = memo(function MonitorPanel({
         )}
       </section>
     ),
-    gpu:
-      monitor.gpus.length > 0 ? (
-        <section className="mon-block">
-          <div className="mon-block-head">
-            <div className="mon-block-title">
-              <i className="tag-dot gpu" />
-              GPU
-            </div>
-            <div className="gpu-head-actions">
-              <span className="mon-block-count">{monitor.gpus.length === 1 ? tr("1 块") : tr("{0} 块", monitor.gpus.length)}</span>
-              <button className="gpu-proc-link" type="button" onClick={openGpuProcesses}>
-                {tr("GPU 进程")}
-              </button>
-            </div>
-          </div>
-          {monitor.gpus.map((gpu, index) => {
-            const vramPercent = (gpu.vramUsed / gpu.vramTotal) * 100;
-            // Same ramp as the disk bars: cool below 40 °C, red at 90 °C.
-            const tempPercent = ((gpu.temp - 40) / 50) * 100;
-            const coreColor = usageColor(gpu.util);
-            const vramColor = usageColor(vramPercent);
-            const tempColor = usageColor(tempPercent);
-            return (
-              <div className="gpu-item" key={`${gpu.name}-${index}`}>
-                <div className="gpu-head">
-                  <span className="gpu-name" title={gpu.name}>
-                    <i className="tag-dot gpu" />
-                    <span>GPU {index} · {gpu.name}</span>
-                  </span>
-                  <MonitorReading value={gpu.util} unit="%" tone={gpu.util > monitorSettings.alerts.gpu.value ? "amber" : undefined} />
-                </div>
-
-                <div className="gpu-metrics">
-                  <div className="gpu-metric">
-                    <span>{tr("核心")}</span>
-                    <span className="metric-bar">
-                      <i style={{ width: `${gpu.util}%`, background: coreColor }} />
-                    </span>
-                    <span className="metric-value">{gpu.util.toFixed(0)}%</span>
-                  </div>
-                  <div className="gpu-metric">
-                    <span>{tr("显存")}</span>
-                    <span className="metric-bar">
-                      <i style={{ width: `${vramPercent}%`, background: vramColor }} />
-                    </span>
-                    <span className="metric-value">
-                      {formatGb(gpu.vramUsed)} / {formatGb(gpu.vramTotal)} GB
-                    </span>
-                  </div>
-                  <div className="gpu-metric">
-                    <span>{tr("温度")}</span>
-                    <span className="metric-bar">
-                      <i style={{ width: `${Math.min(Math.max(tempPercent, 0), 100)}%`, background: tempColor }} />
-                    </span>
-                    <span className="metric-value">{gpu.temp.toFixed(0)}°C</span>
-                  </div>
-                </div>
-                {monitorSettings.enabled.includes("gpuExtra") && (
-                  <div className="mon-block-sub">
-                    {[
-                      gpu.power !== undefined ? `${gpu.power.toFixed(0)} W` : null,
-                      gpu.fan !== undefined ? tr("风扇 {0}%", gpu.fan.toFixed(0)) : null,
-                      gpu.memTemp !== undefined ? tr("显存 {0}°C", gpu.memTemp.toFixed(0)) : null,
-                      gpu.enc !== undefined || gpu.dec !== undefined
-                        ? tr("编 {0}% / 解 {1}%", (gpu.enc ?? 0).toFixed(0), (gpu.dec ?? 0).toFixed(0))
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || tr("驱动不提供扩展信息")}
-                  </div>
-                )}
-                <TrendChart title={gpu.name + tr(" 使用率")} times={monitor.sampleTimes} values={monitor.gpuHistory[index]?.slice(-samples) ?? []} color="var(--violet)" max={100} />
-              </div>
-            );
-          })}
-        </section>
-      ) : null,
+    gpu: monitor.gpus.length > 0 ? (
+      <AcceleratorPanel compact={folded.has("gpu")} hostId={hostId} kind="GPU" key={"gpu-" + sessionId} sessionId={sessionId} chips={monitor.gpus}
+        extended={monitorSettings.enabled.includes("gpuExtra")} history={monitor.gpuHistory}
+        times={monitor.sampleTimes.slice(-samples)} threshold={monitorSettings.alerts.gpu.value}
+        memoryLimit={monitorSettings.alerts.gpuMemory?.value} tempLimit={monitorSettings.alerts.gpuTemp?.value} />
+    ) : null,
     npu: monitor.npus.length > 0 ? (
-      <section className="mon-block">
-        <div className="mon-block-head">
-          <div className="mon-block-title"><i className="tag-dot gpu" />{tr("昇腾 NPU")}</div>
-          <span className="mon-block-count">{tr("{0} 个芯片", monitor.npus.length)}</span>
-        </div>
-        {monitor.npus.map((chip) => {
-          const memory = chip.memoryUsed !== null && chip.memoryTotal
-            ? { percent: chip.memoryUsed / chip.memoryTotal * 100, text: formatGb(chip.memoryUsed / 1024) + " / " + formatGb(chip.memoryTotal / 1024) + " GB" }
-            : null;
-          const history = monitor.npuHistory[chip.id]?.slice(-samples) ?? [];
-          return (
-            <div className="gpu-item" key={chip.id}>
-              <div className="gpu-head">
-                <span className="gpu-name" title={chip.name}><i className="tag-dot gpu" /><span>NPU {chip.id} · {chip.name}</span></span>
-                <MonitorReading value={chip.util} unit="%" tone={chip.util !== null && chip.util >= monitorSettings.alerts.npu.value ? "amber" : undefined} />
-              </div>
-              <div className="gpu-metrics">
-                <div className="gpu-metric">
-                  <span>{tr("核心")}</span>
-                  <span className="metric-bar">{chip.util !== null && <i style={{ width: chip.util + "%", background: usageColor(chip.util) }} />}</span>
-                  <span className="metric-value">{chip.util === null ? "—" : chip.util.toFixed(0) + "%"}</span>
-                </div>
-                <div className="gpu-metric">
-                  <span>{tr("内存")}</span>
-                  <span className="metric-bar">{memory && <i style={{ width: memory.percent + "%", background: usageColor(memory.percent) }} />}</span>
-                  <span className="metric-value">{memory?.text ?? "—"}</span>
-                </div>
-              </div>
-              <div className="mon-block-sub">
-                {[chip.health, chip.temp !== null && chip.temp + "°C", chip.power !== null && chip.power + " W"].filter(Boolean).join(" · ")}
-              </div>
-              {history.length > 0 && <TrendChart title={chip.name + tr(" 使用率")} times={monitor.sampleTimes.slice(-history.length)}
-                values={history} color="var(--violet)" max={100} />}
-            </div>
-          );
-        })}
-      </section>
+      <AcceleratorPanel compact={folded.has("npu")} hostId={hostId} kind="NPU" key={"npu-" + sessionId} sessionId={sessionId} chips={monitor.npus} history={monitor.npuHistory}
+        times={monitor.sampleTimes.slice(-samples)} threshold={monitorSettings.alerts.npu.value}
+        memoryLimit={monitorSettings.alerts.npuMemory?.value} tempLimit={monitorSettings.alerts.npuTemp?.value} />
     ) : null,
     net: (
       <section className="mon-block">
@@ -677,80 +513,22 @@ export const MonitorPanel = memo(function MonitorPanel({
         )}
         {monitorSettings.order
           .filter((id) => !SUB_METRICS.includes(id) && metricVisible(monitorSettings, id))
-          .map((id) => (
-            <Fragment key={id}>{blockNodes[id]}</Fragment>
-          ))}
+          .map(id => {
+            if (!blockNodes[id]) return null;
+            const closed = folded.has(id);
+            const label = MONITOR_BLOCKS.find(item => item.id === id)?.label ?? id;
+            return <div className="monitor-fold" key={id}>
+              <button type="button" className="monitor-toggle" aria-expanded={!closed}
+                aria-label={closed && (id === "gpu" || id === "npu") ? undefined : label} onClick={() => {
+                  const next = new Set(folded);
+                  if (closed) next.delete(id); else next.add(id);
+                  setFolded(next);
+                  writePreference(foldKey, [...next].join(","));
+                }}><Icon name={closed ? "chevronRight" : "chevronDown"} size={13} />{closed && (id === "gpu" || id === "npu" ? blockNodes[id] : label)}</button>
+              {!closed && blockNodes[id]}
+            </div>;
+          })}
       </aside>
-      {gpuProcOpen && (
-        <div className="overlay">
-          <section
-            className="modal gpu-proc-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={tr("GPU 进程")}
-          >
-            <header className="modal-head">
-              <h2>{tr("GPU 进程")}</h2>
-              <button
-                className="icon-btn"
-                type="button"
-                aria-label={tr("关闭")}
-                onClick={() => setGpuProcOpen(false)}
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </header>
-            <div className="modal-body gpu-proc-body">
-              {gpuProcLoading ? (
-                <div className="preview-empty">{tr("正在读取 GPU 进程…")}</div>
-              ) : gpuProcError ? (
-                <div className="preview-empty is-error">{tr("读取失败")}</div>
-              ) : gpuProcList.length === 0 ? (
-                <div className="preview-empty">{tr("暂无 GPU 计算进程")}</div>
-              ) : (
-                groupGpuProcesses(gpuProcList).map((group) => (
-                  <div className="gpu-proc-group" key={group.index}>
-                    <div className="gpu-proc-head">
-                      GPU {group.index}
-                      {group.name ? ` · ${group.name}` : ""}
-                    </div>
-                    {group.items.map((process) => (
-                      <div className="gpu-proc" key={`${group.index}-${process.pid}`}>
-                        <div className="gpu-proc-top">
-                          <span className="gpu-proc-pid">PID {process.pid}</span>
-                          <span className="gpu-proc-user">{process.user}</span>
-                          <span className="gpu-proc-mem">
-                            {formatBytes(process.usedMemory * 1024 * 1024)}
-                          </span>
-                        </div>
-                        <div className="gpu-proc-cmd">{process.command}</div>
-                      </div>
-                    ))}
-                  </div>
-                ))
-              )}
-            </div>
-            <footer className="modal-foot">
-              <span className="spacer" />
-              <button
-                className="btn ghost small"
-                type="button"
-                disabled={gpuProcLoading}
-                onClick={loadGpuProcesses}
-              >
-                {tr("刷新")}
-              </button>
-              <button
-                className="btn ghost small"
-                type="button"
-                onClick={() => setGpuProcOpen(false)}
-              >
-                {tr("关闭")}
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
     </>
   );
 });

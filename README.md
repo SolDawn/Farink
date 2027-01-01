@@ -4,7 +4,7 @@
   <p><strong>一个本地优先的桌面 SSH 客户端，集成终端、SFTP、远程编辑和主机监控。</strong></p>
   <p><strong>鸿蒙 PC 版请直接在华为应用市场下载</strong> · 搜索 <code>Farink</code> 即可安装和更新</p>
   <p>
-    <a href="./CHANGELOG.md#151"><img alt="版本 1.5.1" src="https://img.shields.io/badge/version-1.5.1-2563eb?style=flat-square"></a>
+    <a href="./CHANGELOG.md#200"><img alt="版本 2.0.0" src="https://img.shields.io/badge/version-2.0.0-2563eb?style=flat-square"></a>
     <a href="./LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-16805e?style=flat-square"></a>
     <a href="https://github.com/SolDawn/Farink/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SolDawn/Farink/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   </p>
@@ -26,12 +26,14 @@
 | 平台 | 安装 | 更新 |
 | --- | --- | --- |
 | **HarmonyOS PC 6.0+** | 在鸿蒙电脑或二合一设备上打开**华为应用市场**，搜索 **Farink**，点击「安装」。 | 由华为应用市场管理。鸿蒙版不向 GitHub 检查更新。 |
-| Windows x64 | [下载 Windows 安装包](https://github.com/SolDawn/Farink/releases/download/v1.5.1/Farink_1.5.1_x64-setup.exe) · [版本与校验值](https://github.com/SolDawn/Farink/releases/tag/v1.5.1) | 从 GitHub Releases 自动下载并校验签名，按提示重启安装。 |
-| macOS 13.3+ | [从源码构建](apps/universal-desktop/README.md#macos)。[Apple Silicon 验证用 DMG](apps/universal-desktop/README.md#apple-silicon-构建验证) 仅在 GitHub Actions 保留 14 天，未使用 Developer ID 签名，未经公证。 | 默认关闭在线更新，请拉取新代码后重新构建。 |
+| Windows x64 | [下载 Windows 安装包](https://github.com/SolDawn/Farink/releases/download/v2.0.0/Farink_2.0.0_x64-setup.exe) · [版本与校验值](https://github.com/SolDawn/Farink/releases/tag/v2.0.0) | 从 GitHub Releases 自动下载并校验签名，按提示重启安装。 |
+| macOS 13.3+ · Apple Silicon | [DMG · arm64](https://github.com/SolDawn/Farink/releases/download/v2.0.0/Farink_2.0.0_macOS_arm64-unnotarized.dmg) | 手动下载安装，不支持在线更新。 |
 
 **从 Windows 1.5.0 升级**　打开「设置 → 关于 → 检查更新」，或完全退出 Farink 后重新启动。旧版若只有「GitHub 发布页」按钮，请下载上面的安装包，覆盖安装一次。重启前请保存编辑并处理传输任务，重启会断开 SSH 会话和隧道。
 
-**1.5.1 更新**　Windows 版在启动时和之后每小时检查更新。切回窗口或网络恢复时也会检查，短时间内的重复事件会合并处理。网络暂时中断后，检查和下载会自动重试。鸿蒙版以华为应用市场显示的版本为准。[更新说明](docs/usage.md#软件更新) · [完整更新日志](CHANGELOG.md#151)
+**2.0.0 更新**　四窗格与多主机同步操作、多行粘贴预览、远端文本搜索与对比、Docker 与 AI 环境检查、NVIDIA GPU 和昇腾 NPU 多卡监控。[完整更新日志](CHANGELOG.md#200)
+
+**Mac 首次使用**　核对 SHA-256 后将 Farink 拖到「应用程序」。应用使用临时签名，未使用 Developer ID，未经 Apple 公证。若首次打开被拦截，请仅在确认来源可信后前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 
 ## 第一次连接
 

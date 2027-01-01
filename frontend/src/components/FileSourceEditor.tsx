@@ -6,7 +6,6 @@ import { sourceIndent } from "../lib/fileIndent";
 import { FileSyntax, MAX_HIGHLIGHT_LENGTH } from "./FileSyntax";
 import "../styles/fileSource.css";
 
-const LINE_HEIGHT = 22;
 const TOP_PADDING = 12;
 const indentUnit = (format: PreviewFormat) => {
   if (format === "makefile" || format === "go" || format === "text") return "\t";
@@ -14,6 +13,7 @@ const indentUnit = (format: PreviewFormat) => {
 };
 
 interface Props {
+  fontSize?: number;
   text: string;
   onChange: (text: string) => void;
   format: PreviewFormat;
@@ -25,10 +25,13 @@ interface Props {
 }
 
 export function scrollEditorToLine(field: HTMLTextAreaElement | null, line: number) {
-  if (field) field.scrollTop = (line - 1) * LINE_HEIGHT + TOP_PADDING - LINE_HEIGHT;
+  if (!field) return;
+  const height = parseFloat(getComputedStyle(field).lineHeight) || 22;
+  field.scrollTop = (line - 2) * height + TOP_PADDING;
 }
 
-export function FileSourceEditor({ text, onChange, format, readOnly, textareaRef, label, searching, marks }: Props) {
+export function FileSourceEditor({ fontSize = 13, text, onChange, format, readOnly, textareaRef, label, searching, marks }: Props) {
+  const lineHeight = Math.round(fontSize * 1.7);
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLPreElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -45,8 +48,8 @@ export function FileSourceEditor({ text, onChange, format, readOnly, textareaRef
     for (let line = text.indexOf("\n"); line !== -1; line = text.indexOf("\n", line + 1)) count++;
     return count;
   }, [text]);
-  const first = Math.min(lineCount, 1 + Math.floor(scrollTop / LINE_HEIGHT));
-  const count = Math.min(lineCount - first + 1, Math.ceil(height / LINE_HEIGHT) + 2);
+  const first = Math.min(lineCount, 1 + Math.floor(scrollTop / lineHeight));
+  const count = Math.min(lineCount - first + 1, Math.ceil(height / lineHeight) + 2);
   const setInput = useCallback((element: HTMLTextAreaElement | null) => {
     input.current = element;
     if (typeof textareaRef === "function") textareaRef(element);
@@ -76,15 +79,15 @@ export function FileSourceEditor({ text, onChange, format, readOnly, textareaRef
   });
 
   return (
-    <div className="file-source" style={{ lineHeight: `${LINE_HEIGHT}px` }}>
+    <div className="file-source" style={{ lineHeight: `${lineHeight}px` }}>
       <div className="file-source-gutter" aria-hidden="true" style={{ width: `${String(lineCount).length + 2}ch` }}>
-        <div style={{ transform: `translateY(${TOP_PADDING + (first - 1) * LINE_HEIGHT - scrollTop}px)` }}>
+        <div style={{ transform: `translateY(${TOP_PADDING + (first - 1) * lineHeight - scrollTop}px)` }}>
           {rows.map(({ line, mark }) => <div key={line} data-diff={mark}>{line}</div>)}
         </div>
       </div>
       <div className="file-source-sheet">
         {marks?.length ? <div className="file-source-diff" aria-hidden="true"
-          style={{ transform: `translateY(${TOP_PADDING + (first - 1) * LINE_HEIGHT - scrollTop}px)` }}>
+          style={{ transform: `translateY(${TOP_PADDING + (first - 1) * lineHeight - scrollTop}px)` }}>
           {rows.map(({ line, mark }) => <div key={line} data-diff={mark} />)}
         </div> : null}
         {painted && (

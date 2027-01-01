@@ -33,6 +33,7 @@ import {
   type RemoteDeleteTarget,
 } from "./FileDialogs";
 import { ChmodDialog, DirectoryFilterDialog } from "./FileOpsDialogs";
+import { FileComparison } from "./FileComparison";
 import { DirectorySearchDialog } from "./DirectorySearchDialog";
 import { DirectoryPlacesControl } from "./DirectoryPlacesControl";
 import { formatSize } from "../lib/fs";
@@ -114,6 +115,7 @@ export function RemoteDirectory({
   const [properties, setProperties] = useState<PropertiesState | null>(null);
   const [chmod, setChmod] = useState<FsEntry | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [compare, setCompare] = useState<string[] | null>(null);
   const [searchRoot, setSearchRoot] = useState<string | null>(null);
   const treeScrollRef = useRef<HTMLDivElement>(null);
   const [dropTarget, setDropTarget] = useState<{ path: string; row: boolean } | null>(null);
@@ -967,6 +969,9 @@ export function RemoteDirectory({
   const parent = directory === currentPath ? root?.parent : directory && parentDir(directory);
   const displayedPath = draftPath ?? directory ?? "";
   const multiActions: MenuAction[] = [
+    ...(selectedEntries.length === 2 && selectedEntries.every(item => item.kind === "file") ? [{
+      label: tr("对比文件"), icon: "file", onSelect: () => setCompare(selectedEntries.map(entry => entry.path)),
+    }] satisfies MenuAction[] : []),
     {
       label: tr("复制所选路径"),
       icon: "copy",
@@ -1269,6 +1274,7 @@ export function RemoteDirectory({
         />
       )}
 
+      {compare && sessionId && <FileComparison key={sessionId} sessionId={sessionId} paths={compare} close={() => setCompare(null)} />}
       {searchRoot && sessionId && (
         <DirectorySearchDialog
           key={sessionId + ":" + searchRoot}
@@ -1383,6 +1389,12 @@ function TreeRow({
       ref={attach}
       className={`tree-row${root ? " is-root" : ""}${selected || current ? " is-selected" : ""}${dropTarget ? " is-upload-target" : ""}`}
       data-upload-dir={entry.kind === "dir" ? entry.path : undefined}
+      draggable
+      onDragStart={event=>{
+        event.dataTransfer.effectAllowed="copy";
+        event.dataTransfer.setData("application/x-farink-path",entry.path);
+        event.dataTransfer.setData("text/plain",entry.path);
+      }}
       data-directory-entry={entry.path}
       role={tree ? "treeitem" : "button"}
       aria-selected={tree ? selected : undefined}

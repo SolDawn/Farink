@@ -410,7 +410,7 @@ pub struct GpuInfo {
     pub index: u32,
     pub name: String,
     pub util: f32,
-    pub vram_used: f32,
+    pub vram_used: Option<f32>,
     pub vram_total: f32,
     pub temp: f32,
     /// 功耗（W）、风扇（%）、编码/解码占用，只有 nvidia-smi 支持时才给。
@@ -430,6 +430,8 @@ pub struct GpuInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NpuInfo {
+    #[serde(default)]
+    pub hbm: bool,
     pub id: String,
     pub name: String,
     pub health: String,
@@ -438,6 +440,15 @@ pub struct NpuInfo {
     pub memory_total: Option<f32>,
     pub temp: Option<f32>,
     pub power: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NpuProcess {
+    pub chip_id: String,
+    pub pid: u32,
+    pub name: String,
+    pub memory_mb: Option<u64>,
 }
 
 /// A compute process currently occupying a GPU, with its owner and command.
@@ -449,7 +460,7 @@ pub struct GpuProcess {
     pub pid: u32,
     pub user: String,
     pub command: String,
-    pub used_memory: f32,
+    pub used_memory: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

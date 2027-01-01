@@ -213,6 +213,15 @@ enum Request {
     ListGpuProcesses {
         session_id: String,
     },
+    HostOperation {
+        session_id: String,
+        action: String,
+        target: String,
+        query: String,
+    },
+    ListNpuProcesses {
+        session_id: String,
+    },
     TrustHostKey {
         host: String,
         port: u16,
@@ -602,6 +611,19 @@ impl TerminalService {
             Request::ListGpuProcesses { session_id } => {
                 let transport = self.transport(&session_id)?;
                 let processes = farink_core::monitor::list_gpu_processes(&transport.handle)
+                    .await
+                    .map_err(Failure::new)?;
+                Ok(json!(processes))
+            }
+            Request::HostOperation { session_id, action, target, query } => {
+                let transport = self.transport(&session_id)?;
+                let result = farink_core::operations::run(&transport.handle, &action, &target, &query)
+                    .await.map_err(Failure::new)?;
+                Ok(Value::String(result))
+            }
+            Request::ListNpuProcesses { session_id } => {
+                let transport = self.transport(&session_id)?;
+                let processes = farink_core::monitor::list_npu_processes(&transport.handle)
                     .await
                     .map_err(Failure::new)?;
                 Ok(json!(processes))

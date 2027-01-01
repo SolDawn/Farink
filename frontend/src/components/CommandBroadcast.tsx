@@ -6,8 +6,9 @@ import { ModalDialog } from "./ModalDialog";
 
 export type BroadcastTarget = { id: number; title: string; session: string; control: TerminalCommandControl };
 
-export function CommandBroadcast({ host, targets, onClose, onNotify }: {
+export function CommandBroadcast({ host, multiple, targets, onClose, onNotify }: {
   host: string;
+  multiple?: boolean;
   targets: BroadcastTarget[];
   onClose: () => void;
   onNotify: (message: string, level?: ToastLevel) => void;
@@ -44,7 +45,7 @@ export function CommandBroadcast({ host, targets, onClose, onNotify }: {
   return <ModalDialog className="command-broadcast" label={tr("批量发送命令")} onCancel={() => { if (!sending.current) onClose(); }}>
     <header className="modal-head"><h2>{delivery ? tr("命令发送状态") : review ? tr("确认发送到以下终端？") : tr("批量发送命令")}</h2></header>
     <div className="modal-body">
-      <p>{host} {tr("· 仅限本工作区处于 Shell 提示符的终端。命令会立即执行，请勿输入密码。")}</p>
+      <p>{host} {multiple ? tr("只发送到勾选且处于提示符的终端。请勿输入密码。") : tr("· 仅限本工作区处于 Shell 提示符的终端。命令会立即执行，请勿输入密码。")}</p>
       {review ? <pre>{command}</pre> : <input className="input" data-initial-focus="" aria-label={tr("单行命令")}
         autoComplete="off" spellCheck={false} maxLength={4096} placeholder={tr("输入单行命令")} value={command}
         onPaste={(event) => {

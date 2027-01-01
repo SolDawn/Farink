@@ -2,6 +2,13 @@
 # by their respective shells so a POSIX shell can still read the bootstrap.
 if [ -z "${__farink_commands-}" ]; then
   __farink_mark() { printf '\033]777;Farink;%s\007' "$1"; }
+  __farink_location() {
+    local branch=
+    case "$PWD" in *[[:cntrl:]]*) return;; esac
+    printf '\033]778;FarinkPwd;%s\007' "$PWD"
+    branch=$(command git symbolic-ref --short HEAD 2>/dev/null) || branch=''
+    printf '\033]778;FarinkGit;%s\007' "$branch"
+  }
   __farink_begin() {
     local encoded=
     if [ -n "$1" ]; then
@@ -22,6 +29,7 @@ __farink_bash_begin() {
 __farink_bash_prompt() {
   local status=$?
   __farink_mark "D;$status"
+  __farink_location
   return "$status"
 }
 __farink_bash_snapshot() {
@@ -39,7 +47,7 @@ PS0="${PS0-}"'\''$(__farink_bash_begin)'\''' && __farink_commands=1
   # Respect the same leading-space convention as HIST_IGNORE_SPACE.
   if [[ -o HIST_IGNORE_SPACE && $1 == " "* ]]; then __farink_begin ""; else __farink_begin "$1"; fi
 }
-__farink_zsh_prompt() { __farink_mark "D;$?"; }
+__farink_zsh_prompt() { __farink_mark "D;$?"; __farink_location; }
 preexec_functions=(__farink_zsh_begin "${preexec_functions[@]}")
 precmd_functions=(__farink_zsh_prompt "${precmd_functions[@]}")' && __farink_commands=1
   fi

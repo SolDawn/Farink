@@ -1,4 +1,115 @@
-export const RELEASE_NOTES = [
+type ReleaseText = { summary?: string; changes: string[] };
+type ReleaseEntry = ReleaseText & { version: string; english?: ReleaseText };
+
+const release200: ReleaseEntry = {
+  "version": "2.0.0",
+  "summary": "从 1.5.1 升级：多主机工作区、终端输入保护和多卡监控。",
+  "changes": [
+    "工作区可保存并恢复主机列表，放大分屏，或同时查看最多四个终端或四台主机。Alt + 1–4 切换同一主机的窗格。平铺时可核对目标和单行命令后同步发送到可见的空闲终端。",
+    "终端和文件底栏统一使用鸿蒙字体，字号分别记忆。点击目录定位文件树，点击文件路径复制。终端显示延迟、尺寸和日志状态，支持按主机设置配色、光标、间距和快捷键。",
+    "标签显示运行、退出和未读状态。开启命令记录后，新建 Bash 4.4+ 或 Zsh 终端可查看目录、Git 分支、耗时和退出码，跳到输出、展开、复制、收藏或确认后重跑命令。tmux 不注入记录脚本。",
+    "多行粘贴先预览，默认去掉末尾换行，可移除提示符。支持模糊搜索历史、查看补全来源、拖入远程路径、正则和全词搜索、错误筛选、暂停跟随和查看新增行数。",
+    "输入按会话顺序发送。写入失败时暂停并提示，丢弃未发送的按键，不自动重发。恢复网络后唤醒待重试的终端和监控订阅。恢复传输时跳过目标信息损坏的记录。",
+    "在远端目录按内容查找文本，区分大小写，同一文件系统内单文件上限 2 MB。可比较两份已保存的 UTF-8 文本，每份最多 512 KB。分段读取及保存期间禁用重复保存。",
+    "NVIDIA GPU 和昇腾 NPU 可逐卡折叠，查看利用率、显存汇总、温度、功耗和趋势，按卡或关键词筛选进程。支持温度与内存告警，统计会标明有效卡数，异常容量不计入总量。监控设置只排列已选卡片。",
+    "运维视图集中查看系统、Docker、进程、日志和 AI 环境。容器启停、重启和结束进程需确认。数据取决于远端工具及账号权限。",
+    "鸿蒙 PC 记忆窗口位置和大小，可关闭窗口后收起到后台。状态栏提供连接、传输和设置入口，点击通知可定位传输队列或活动会话的监控总览。"
+  ],
+  "english": {
+    "summary": "Since 1.5.1: multi-host workspaces, terminal input safeguards and accelerator monitoring.",
+    "changes": [
+      "Save and reopen host groups, maximize panes and tile up to four terminals or hosts. Switch local panes with Alt + 1–4 and review one-line commands before sending to visible idle terminals.",
+      "Terminal and file status bars share HarmonyOS Sans and independent text sizes. Locate the current directory or copy a file path. See latency, dimensions and recording status, and customize colors, cursor, spacing and shortcuts per host.",
+      "Tabs show activity, results and unread output. Enable command recording in a new Bash 4.4+ or Zsh session to see the directory, Git branch, duration and exit code. Jump to output, expand it, copy, save and confirm reruns. The hook is disabled for tmux.",
+      "Review multiline pastes, trim trailing newlines by default and optionally remove prompts. Search history, inspect suggestion sources, drop remote paths, search by regex or whole words, find errors and pause scrolling with a new-line count.",
+      "Input is ordered per session. A failed write pauses input, warns you and drops queued keys without replay. Reconnection and monitoring retries wake when the network returns. Transfer recovery skips malformed target metadata.",
+      "Search case-sensitive text on the same remote filesystem in files up to 2 MB. Compare two saved UTF-8 files up to 512 KB each. Save controls stay disabled during segmented reads and writes.",
+      "Collapse NVIDIA GPUs and Ascend NPUs individually, see utilization, memory, temperature, power and trends, filter processes by device or keyword and set alerts. Totals identify partial readings and exclude invalid capacities. Reorder selected cards only.",
+      "Inspect system details, Docker, processes, logs and AI environments in Operations. Container actions and process termination require confirmation. Availability depends on remote tools and permissions.",
+      "HarmonyOS PC remembers window geometry and can minimize on close. Open connections, transfers and settings from the status bar. Notifications link to transfers or monitoring for active sessions."
+    ]
+  }
+};
+
+export const HARMONY_RELEASE_NOTES: ReleaseEntry[] = [
+  release200,
+  {
+    version: "1.5.2",
+    summary: "改进鸿蒙窗口、通知和监控设置。",
+    changes: [
+      "NVIDIA GPU 和昇腾 NPU 支持多卡折叠、显存汇总和按卡查看进程。",
+      "记住窗口位置和大小。可在通用设置中开启关闭窗口时收起到后台。",
+      "从状态栏打开连接列表、传输队列和设置。点击传输通知可查看队列。",
+      "监控排序只显示已选卡片。恢复联网后及时重试等待中的终端连接。"
+    ],
+    english: {
+      summary: "Improved HarmonyOS windows, notifications and monitoring.",
+      changes: [
+        "Collapse NVIDIA GPUs and Ascend NPUs, review memory totals and filter processes by device.",
+        "Remember window placement and optionally minimize on close in General settings.",
+        "Open connections, transfers or settings from the status bar. Select a transfer notification to view the queue.",
+        "Reorder only selected cards. Pending terminal retries wake when the network returns."
+      ]
+    }
+  },
+  {
+    version: "1.5.1",
+    summary: "改进 SSH 连接测试和文件传输提示。",
+    changes: [
+      "测试直连时，如果服务器拒绝了登录凭据，会提示检查用户名和凭据。",
+      "传输提示会说明哪些任务可以续传，哪些需要重新开始。",
+      "请通过华为应用市场检查和安装更新。"
+    ],
+    english: {
+      summary: "Clearer SSH connection tests and file transfer messages.",
+      changes: [
+        "When a direct connection test fails authentication, Farink prompts you to check your username and credentials.",
+        "Transfer messages explain which tasks can resume and which need to restart.",
+        "Check for and install updates through Huawei AppGallery."
+      ]
+    }
+  }
+];
+
+export const RELEASE_NOTES: ReleaseEntry[] = [
+  release200,
+  {
+    version: "1.9.0",
+    summary: "更清晰的终端状态和多主机工作区。",
+    changes: ["为每台主机设置终端外观和快捷键，搜索历史与错误。","预览多行粘贴，在命令记录中展开输出和收藏命令。","同时查看最多四个终端或主机。"],
+    english: {
+      summary: "Terminal status and multi-host workspaces.",
+      changes: ["Customize terminal appearance and shortcuts per host and search history or errors.","Review multiline pastes and expand command output or save snippets.","View up to four terminals or hosts at once."]
+    }
+  },
+  {
+    version: "1.8.0",
+    summary: "集中管理服务器、工作区和监控。",
+    changes: [
+      "按主机记住折叠状态，支持 GPU 和 NPU 汇总、进程搜索、温度和内存告警。",
+      "保存并恢复主机列表，放大分屏窗格，核对后向多台主机同步发送命令。",
+      "搜索远程文件内容，对比两份已保存的文本。",
+      "运维视图新增系统概览、Docker、进程、日志和 AI 环境。"
+    ],
+    english: {
+      summary: "Manage servers, workspaces and monitoring in one place.",
+      changes: [
+        "Remember collapsed cards by host. Review accelerator totals, search processes and configure temperature and memory alerts.",
+        "Restore host groups, maximize panes and review commands before sending to multiple hosts.",
+        "Search remote file contents and compare saved text files.",
+        "Explore system details, Docker, processes, logs and AI environments in Operations."
+      ]
+    }
+  },
+  {
+    version: "1.5.2",
+    summary: "改进监控排序和连接恢复。",
+    changes: ["NVIDIA GPU 和昇腾 NPU 支持多卡折叠、显存汇总和按卡查看进程。", "仅排列已选监控卡片。", "恢复联网后及时重试等待中的终端连接。"],
+    english: {
+      summary: "Improved monitoring and reconnection.",
+      changes: ["Collapse NVIDIA GPUs and Ascend NPUs, review memory totals and filter processes by device.", "Reorder only selected cards.", "Pending terminal retries wake when the network returns."]
+    }
+  },
   {
     version: "1.5.1",
     english: {

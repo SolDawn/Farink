@@ -1371,7 +1371,7 @@ dialog.modal.directory-search-modal {
 }
 
 /* The remote shell can re-enable blinking independently of the xterm option. */
-.term-host .xterm-cursor-blink {
+.term-host:not(.blink) .xterm-cursor-blink {
   animation: none !important;
 }
 
@@ -1993,115 +1993,6 @@ dialog.modal.directory-search-modal {
   display: block;
   height: 100%;
   background: var(--blue);
-}
-
-.gpu-item {
-  margin-top: 10px;
-  padding: 12px;
-  background: var(--tint);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-}
-
-.gpu-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.gpu-name {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.gpu-name > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gpu-metrics {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  margin-top: 10px;
-}
-
-.gpu-metric {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 90px;
-  align-items: center;
-  gap: 9px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--text-3);
-}
-
-.gpu-metric > span:first-child {
-  color: var(--text-3);
-}
-
-/* ── GPU processes ──────────────────────────────────────────────────────── */
-.gpu-proc-group {
-  margin-top: 10px;
-}
-
-.gpu-proc-head {
-  margin-bottom: 6px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gpu-proc {
-  margin-top: 6px;
-  padding: 7px 9px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--tint);
-}
-
-.gpu-proc-top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--text-3);
-}
-
-.gpu-proc-pid {
-  color: var(--text-2);
-}
-
-.gpu-proc-mem {
-  margin-left: auto;
-  color: var(--text-2);
-}
-
-.gpu-proc-cmd {
-  margin-top: 4px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--text-2);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.gpu-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .gpu-proc-link {
@@ -3064,3 +2955,56 @@ dialog.modal.directory-search-modal {
 .file-checksum { display: grid; justify-items: start; gap: 6px; overflow-wrap: anywhere; }
 .file-checksum small { color: var(--text-3); font-size: 12px; }
 .file-checksum [role=alert] { color: var(--danger); }
+
+/* GPU and NPU monitor */
+.accelerator-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.accelerator-panel .accelerator-actions { margin-top: 8px; }
+.accelerator-panel .accelerator-actions span { overflow-wrap: anywhere; }
+.accelerator-panel .accelerator-actions button { flex: none; }
+.accelerator-pool {
+  margin: 12px 0;
+  background: var(--tint);
+  border: 1px solid var(--line-soft);
+  padding: 10px;
+}
+.accelerator-pool .accelerator-actions:first-child, .accelerator-detail .accelerator-actions:first-child { margin-top: 0; }
+.accelerator-pool strong { color: var(--text); font-size: 17px; }
+.accelerator-panel .metric-bar { display: block; margin-top: 6px; }
+.accelerator-row {
+  display: grid;
+  grid-template-columns: 42px 1fr 1fr 42px;
+  gap: 7px;
+  width: 100%;
+  align-items: center;
+  padding: 9px 2px;
+  text-align: right;
+  font: 12px var(--mono);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.accelerator-row > span:first-child { display: flex; gap: 4px; align-items: center; }
+.accelerator-label { font-family: inherit; font-size: 11px; color: var(--text-3); padding-block: 4px 7px; }
+.accelerator-row .metric-bar { height: 5px; margin-top: 4px; }
+button.accelerator-row { padding-block: 6px; }
+.accelerator-chip { border-top: 1px solid var(--line-soft); }
+button.accelerator-row { cursor: pointer; }
+button.accelerator-row:hover, .accelerator-chip:has([aria-expanded="true"]) { background: var(--tint); }
+.accelerator-row[aria-expanded="true"] > span:first-child { color: var(--text); font-weight: 700; }
+.accelerator-row .metric-bar { border-radius: 2px; }
+.accelerator-panel .accelerator-detail .accelerator-actions > span:last-child { text-align: right; }
+.accelerator-detail { padding: 2px 10px 10px; }
+.accelerator-processes { width: 100%; border-collapse: collapse; font-size: 13px; }
+.accelerator-processes :is(th,td) { text-align: left; padding: 10px 6px; border-bottom: 1px solid var(--line-soft); }
+.accelerator-processes th { color: var(--text-3); font-weight: 500; }
+.accelerator-processes :is(th,td):last-child { text-align: right; white-space: nowrap; }
+.accelerator-processes td { font-family: var(--mono); overflow-wrap: anywhere; }
+.accelerator-dialog .accelerator-actions { margin-bottom: 12px; }
+.accelerator-dialog select { background: var(--bg-panel); color: var(--text); border: 1px solid var(--line); padding: 5px 8px; }
+.accelerator-warning { padding: 0 4px 6px; font-size: 11px; overflow-wrap: anywhere; }

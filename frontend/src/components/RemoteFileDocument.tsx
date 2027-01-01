@@ -10,6 +10,8 @@ import { editableText, editorText, encodeEditorText, freshDraft, FULL_TEXT_LIMIT
 import { detectPreviewFormat, PREVIEW_FORMATS, type PreviewFormat } from "../lib/fileFormat";
 import { formatSize } from "../lib/fs";
 import { LOG_LEVELS, type LogLevel } from "../lib/logFilter";
+import { FontControls, DEFAULT_FONT_SIZE, MIN_FONT_SIZE, MAX_FONT_SIZE } from "./WorkspaceStatus";
+import { readPreference, writePreference } from "../lib/preferences";
 import { invoke, writeText } from "../lib/platform";
 import type { FileContent, FsEntry, ToastLevel } from "../lib/types";
 import { FileFindBar, useFileFind } from "./FileFind";
@@ -63,6 +65,10 @@ class PreviewBoundary extends Component<{ source: string; children: ReactNode },
 }
 
 export function RemoteFileDocument({ ref, entry, workspaceKey, sessionId, waitingForConnection, active, visible, initialEdit, onDirtyChange, onClose, onSaved, onNotify }: Props) {
+  const [fontSize, setFontSize] = useState(() => {
+    const size = Number(readPreference("farink.file.font"));
+    return Number.isInteger(size) && size >= MIN_FONT_SIZE && size <= MAX_FONT_SIZE ? size : DEFAULT_FONT_SIZE;
+  });
   const [draft, setDraft] = useState<FileDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState("");
@@ -153,7 +159,7 @@ export function RemoteFileDocument({ ref, entry, workspaceKey, sessionId, waitin
   const recoveryPending = !recovery.ready || !!recovery.record;
   const detected = detectPreviewFormat(entry.path, draft?.original);
   const format = language === "auto" ? detected : language;
-  const canSave = !live && !!sessionId && !!draft && !readOnly && !readError && !loading && !incoming && dirty && !recoveryPending;
+  const canSave = !live && !segment && !segmentLoading && !saving && !!sessionId && !!draft && !readOnly && !readError && !loading && !incoming && dirty && !recoveryPending;
   const showSource = !!incoming || view === "source";
   const showText = !!base && !base.binary;
   const segmentText = useMemo(() => segment ? editorText(segment.content.text) : "", [segment]);
@@ -373,7 +379,7 @@ export function RemoteFileDocument({ ref, entry, workspaceKey, sessionId, waitin
   const unavailable = !sessionId ? waitingForConnection ? tr("等待连接") : tr("连接已断开") : "";
   const saveHint = live || segment || readOnly ? tr("当前视图只读") : unavailable || (incoming ? tr("请先核对草稿") : tr("保存 (Ctrl/Cmd+S)"));
   return (
-    <section className="file-document" ref={section} tabIndex={-1} aria-label={entry.name} onKeyDown={(event) => {
+    <section className="file-document" style={{ "--file-size": fontSize + "px" } as React.CSSProperties} ref={section} tabIndex={-1} aria-label={entry.name} onKeyDown={(event) => {
       if (event.nativeEvent.isComposing) return;
       if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
         event.preventDefault();
@@ -520,7 +526,7 @@ export function RemoteFileDocument({ ref, entry, workspaceKey, sessionId, waitin
       {showText && draft && <div className={`file-document-body${incoming ? " is-comparing" : ""}`} hidden={live || !!segment}>
         <div className="file-document-surface" hidden={!showSource}>
           {incoming && <h3>{tr("我的草稿")}</h3>}
-          <FileSourceEditor text={draft.text} format={format} onChange={changeText} readOnly={live || !!segment || readOnly || !!prompt || recoveryPending}
+          <FileSourceEditor fontSize={fontSize} text={draft.text} format={format} onChange={changeText} readOnly={live || !!segment || readOnly || !!prompt || recoveryPending}
             marks={localMarks}
             searching={find.open && !live && !segment && showSource}
             textareaRef={textarea} label={readOnly ? tr("文件原文") : tr("编辑文件内容")} />
@@ -537,18 +543,29 @@ export function RemoteFileDocument({ ref, entry, workspaceKey, sessionId, waitin
         </div>}
         {incoming && <div className="file-document-surface"><h3>{tr("远端版本")}</h3>
           {incoming.binary ? <div className="preview-empty">{tr("二进制文件")}</div> :
-            <FileSourceEditor text={remoteText} format={format} readOnly label={tr("远端文件内容")} onChange={() => {}}
+            <FileSourceEditor fontSize={fontSize} text={remoteText} format={format} readOnly label={tr("远端文件内容")} onChange={() => {}}
               marks={remoteMarks} textareaRef={remoteTextarea} />}
         </div>}
       </div>}
-      <footer className="file-document-status">
-        <span className="file-document-path" title={entry.path}>{entry.path}</span>
+      <footer className="workspace-status file-document-status">
+        <button type="button" className="status-path file-document-path" title={tr("复制路径") + " · " + entry.path}
+          aria-label={tr("复制路径")} onClick={() => void writeText(entry.path).then(
+            () => onNotify(tr("已复制路径"), "success"),
+            error => onNotify(tr("复制失败：{0}", describeError(error).message), "error"),
+          )}>
+          <Icon name="file" size={12} /><span>{entry.path}</span>
+        </button>
+        <div className="status-spacer" />
         <span className="file-document-state" data-dirty={dirty || undefined} role="status">{fileStatus}</span>
-        {!live && displayedFile && !displayedFile.binary && <span className="file-document-encoding"
+        {!live && displayedFile && !displayedFile.binary && <span className={displayedFile.lossy ? "file-document-encoding" : "file-document-encoding status-encoding"}
           title={displayedFile.lossy ? tr("文件包含非 UTF-8 字节，当前仅供预览。") : tr("文件编码")}>
           {displayedFile.lossy ? tr("非 UTF-8") : "UTF-8"}
         </span>}
         {!live && remoteFile && <span className="file-document-size">{formatSize(remoteFile.size)}</span>}
+        {(live || (displayedFile && !displayedFile.binary)) && <FontControls size={fontSize} change={next => {
+          setFontSize(next);
+          writePreference("farink.file.font", String(next));
+        }} />}
       </footer>
     </section>
   );

@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { writeText } from "../lib/platform";
 import type { Connection, FsEntry, PreparedSession, ToastLevel, WorkspaceLink } from "../lib/types";
 import type { DirectoryView, MonitorSettings, ResolvedTheme, TerminalSettings } from "../lib/settings";
+import {TerminalLatency} from "../components/TerminalLatency";
 import { MonitorPanel, latencyLevel } from "../components/MonitorPanel";
 import { formatSshEndpoint } from "../lib/sshAddress";
 import type { DirectoryFilter } from "../lib/directoryFilter";
@@ -14,20 +15,25 @@ import type { SessionStatus, TerminalApi } from "../components/TerminalTabs";
 import type { TransferWorkspaces } from "../lib/transferWorkspaces";
 import type { WorkspaceSwitcher } from "../components/QuickSwitch";
 import { RemoteDirectory } from "../components/RemoteDirectory";
+import { Operations } from "../components/Operations";
 import { TunnelPanel } from "../components/TunnelPanel";
 import { TransferQueueMenu } from "../components/TransferQueue";
 import { DirectoryTransfers, type DirectoryTransfer } from "../components/DirectoryTransfers";
 
-type WorkspaceView = "terminal" | "tunnel";
+type WorkspaceView = "terminal" | "tunnel" | "operations";
 
 const VIEWS: { id: WorkspaceView; label: string; icon: IconName }[] = [
   { id: "terminal", get label() { return tr("终端"); }, icon: "terminal" },
+  { id: "operations", get label() { return tr("运维"); }, icon: "activity" },
   { id: "tunnel", get label() { return tr("隧道"); }, icon: "globe" },
 ];
 
 interface WorkspacePageProps {
   transferWorkspaces: TransferWorkspaces;
   connection: Connection;
+  tile?:boolean;
+  toggleTile?:()=>void;
+  syncHosts?:()=>void;
   visible: boolean;
   registerSwitcher: (id: string, switcher: WorkspaceSwitcher | null) => void;
   workspace?: Promise<string>;
@@ -82,7 +88,7 @@ export const WorkspacePage = memo(function WorkspacePage({
   directoryView,
   onDirectoryFilterChange,
   theme,
-  onBack,
+  onBack,tile,toggleTile,syncHosts,
   disconnecting,
   onDisconnect,
   onNotify,
@@ -103,6 +109,7 @@ export const WorkspacePage = memo(function WorkspacePage({
     ? latencyMs === null ? tr("SSH 延迟暂无数据") : tr("SSH 延迟 {0} ms", latencyMs)
     : undefined;
   const [view, setView] = useState<WorkspaceView>("terminal");
+  useEffect(()=>{if(tile)setView("terminal")},[tile]);
   const [directoryTransfer, setDirectoryTransfer] = useState<DirectoryTransfer | null>(null);
   const refreshRemoteDirectory = useRef<((path: string) => void) | null>(null);
   const onFileSaved = useCallback((path: string) => {
@@ -123,6 +130,7 @@ export const WorkspacePage = memo(function WorkspacePage({
   const terminalApi = useRef<TerminalApi | null>(null);
   useEffect(() => {
     registerSwitcher(connection.id, {
+      targets: visibleOnly => terminalApi.current?.targets?.(visibleOnly) ?? [],
       unsavedFiles: () => [
         ...(terminalApi.current?.dirtyFiles() ?? []),
         ...(terminalApi.current?.unsavedLog?.() ? [tr("本地终端日志")] : []),
@@ -347,6 +355,8 @@ export const WorkspacePage = memo(function WorkspacePage({
         </div>
 
         <div className="ws-head-right">
+          {toggleTile&&<button className="btn ghost small" onClick={toggleTile}>{tile?"↗":"▦"} {connection.host && (tile? "1×1":"2×2")}</button>}
+          {tile&&<button className="btn ghost small" onClick={syncHosts}>{tr("同步输入")}</button>}
           <div className="ws-panel-toggles">
             <button
               className={`icon-btn small ${leftOpen ? "is-on" : ""}`}
@@ -420,9 +430,10 @@ export const WorkspacePage = memo(function WorkspacePage({
         </div>
       </header>
 
-      <div className={`ws-body${rightOpen ? " has-monitor" : ""}`} ref={bodyRef} hidden={view !== "terminal"}>
+      <div className={`ws-body${rightOpen&&!tile ? " has-monitor" : ""}`} ref={bodyRef} hidden={view !== "terminal"}>
         {leftOpen && <div className="ws-directory-slot" aria-hidden="true" />}
 
+        <TerminalLatency.Provider value={latencyMs}>
         <CachedTerminal
           sessionId={sessionId}
           visible={visible && view === "terminal"}
@@ -445,8 +456,9 @@ export const WorkspacePage = memo(function WorkspacePage({
           onStatus={setTerminalStatus}
           onNotify={onNotify}
         />
+        </TerminalLatency.Provider>
 
-        {rightOpen && (
+        {rightOpen && !tile && (
           <div
             className="ws-splitter"
             role="separator"
@@ -463,11 +475,11 @@ export const WorkspacePage = memo(function WorkspacePage({
             }}
           />
         )}
-        <MonitorPanel name={connection.name} open={rightOpen} visible={visible && view === "terminal"}
+        <MonitorPanel hostId={connection.id} name={connection.name} open={rightOpen&&!tile} visible={visible && view === "terminal"}
           link={link} connectionStatus={connectionStatus} monitorSettings={monitorSettings}
           onAlert={onAlert} onNotify={onNotify} />
 
-        {leftOpen && (
+        {leftOpen && !tile && (
           <div className="ws-directory">
             <CachedDirectory
               key={connection.id}
@@ -514,6 +526,10 @@ export const WorkspacePage = memo(function WorkspacePage({
         uploadDroppedFilesRef={uploadDroppedFiles}
         onNotify={onNotify}
       />
+
+      {visible && view === "operations" && (sessionId
+        ? <Operations key={sessionId} host={connection.name} sessionId={sessionId} />
+        : <p className="tree-empty">{tr("等待连接")}</p>)}
 
       {tunnelMounted && (
         <div className="tunnel-host" hidden={view !== "tunnel"}>

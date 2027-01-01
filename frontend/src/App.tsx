@@ -25,6 +25,7 @@ import { DesktopUpdateIndicator, UpdateInstallDialog, useDesktopUpdate } from ".
 import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { CredentialDialog } from "./components/CredentialDialog";
 import { Icon } from "./components/Icon";
+import { CommandBroadcast, type BroadcastTarget } from "./components/CommandBroadcast";
 import { QuickSwitch, type QuickSwitchEntry, type WorkspaceSwitcher } from "./components/QuickSwitch";
 import { useAppExit } from "./lib/useAppExit";
 import { flushDraftBackups } from "./lib/draftRecovery";
@@ -98,7 +99,9 @@ export default function App() {
   }, []);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [route, setRoute] = useState<Route>(readRoute);
+  const [restoreGroup, setRestoreGroup] = useState<Connection[]>([]);
   const [openIds, setOpenIds] = useState<string[]>([]);
+  const [broadcast, setBroadcast] = useState<BroadcastTarget[] | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [migration, setMigration] = useState<SshMigrationEntry[] | null>(null);
   const [migrating, setMigrating] = useState(false);
@@ -356,6 +359,21 @@ export default function App() {
     window.location.hash = `#/${next}`;
     setRoute(next);
   }, []);
+  const [panelRequest, setPanelRequest] = useState<"transfers" | "overview" | null>(null);
+  useEffect(() => {
+    if (!isHarmony) return;
+    const openPage = () => {
+      const page = window.farinkPage;
+      delete window.farinkPage;
+      setPanelRequest(page === "transfers" || page === "overview" ? page : null);
+      if (page === "settings") navigate("settings");
+      else if (page === "connections" || page === "transfers" || page === "overview") navigate("connections");
+    };
+    window.addEventListener("farink-open-page", openPage);
+    openPage();
+    return () => window.removeEventListener("farink-open-page", openPage);
+  }, [navigate]);
+
   const showConnections = useCallback(() => navigate("connections"), [navigate]);
 
   useEffect(() => {
@@ -364,7 +382,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const canOpenSwitcher = !connecting && !credential && !hostKey && !closeAsk && !installVersion && !disconnectDraft && !editor.open && !migration && !switchTarget;
+  const canOpenSwitcher = !broadcast && !connecting && !credential && !hostKey && !closeAsk && !installVersion && !disconnectDraft && !editor.open && !migration && !switchTarget;
   const readyVersion = update?.status === "ready" ? update.release.version : null;
   useEffect(() => {
     if (!readyVersion || !windowVisible || !canOpenSwitcher || switcherOpen) return;
@@ -456,6 +474,7 @@ export default function App() {
   const credentialSaveError = (error: unknown) => notify(tr("无法保存凭据：") + errorMessage(error), "error");
 
   const cancelConnect = () => {
+    setRestoreGroup([]);
     connectAttempt.current += 1;
     const connectionId = connectingRef.current ?? pendingPrompt.current;
     pendingPrompt.current = null;
@@ -578,6 +597,7 @@ export default function App() {
               : tr("跳板机 {0}", info.host),
           });
         } else {
+          setRestoreGroup([]);
           logError(info);
           setConnectionFailures((current) => ({ ...current, [connection.id]: info }));
           if (effectiveRoute !== "connections") notify(tr("连接失败：{0}", info.message), "error");
@@ -590,6 +610,18 @@ export default function App() {
       if (attempt === connectAttempt.current) connectingRef.current = null;
     }
   };
+
+  useEffect(() => {
+    if (!restoreGroup.length || connectingRef.current || connecting || credential || hostKey || switchTarget) return;
+    const next = restoreGroup.find(item => !openIds.includes(item.id));
+    if (!next) { setRestoreGroup([]); return; }
+    const current = connections.find(item => item.id === next.id);
+    if (!current || !sameDestination(current, next) || closingWorkspaces.current.has(next.id)) {
+      setRestoreGroup([]);
+      return;
+    }
+    void connect(current);
+  }, [restoreGroup, openIds, connecting, credential, hostKey, switchTarget]);
 
   const closeActiveWorkspace = useCallback(async (id: string, discard: boolean, onBackupError: (message: string) => void) => {
     const auth = workspaceAuths.current[id];
@@ -796,11 +828,23 @@ export default function App() {
       })
     : [];
 
+  const [tileIds,setTileIds]=useState<string[]>([]);
+  const tiled=effectiveRoute==="workspace"&&tileIds.includes(activeId)&&tileIds.filter(id=>openIds.includes(id)).length>1;
+  const shown=tileIds.filter(id=>openIds.includes(id));
+  const openBroadcast=(onlyVisible=false) => {
+            let number = 0;
+            const targets = sessionConnections.filter(host=>!onlyVisible||shown.includes(host.id)).flatMap(host =>
+              (switchers.current.get(host.id)?.targets?.(onlyVisible) ?? []).map(target => ({
+                ...target, id: ++number, title: host.name + " · " + host.host + " / " + target.title,
+              })));
+            if (targets.length < 2) notify(tr("需要至少两个处于 Shell 提示符的终端"));
+            else setBroadcast(targets);
+          };
   return (
     <div className="app">
       <TitleBar
         updateIndicator={update && <DesktopUpdateIndicator update={update} controller={updates} onInstall={setInstallVersion} />}
-        transferIndicator={effectiveRoute !== "workspace" && <TransferQueueMenu workspaces={transferWorkspaces} preferredId={activeId} titleBar />}
+        transferIndicator={effectiveRoute !== "workspace" && <TransferQueueMenu workspaces={transferWorkspaces} preferredId={activeId} openRequest={panelRequest === "transfers"} onOpened={() => setPanelRequest(null)} titleBar />}
         onNotify={notify}
         onQuickSwitch={canOpenSwitcher ? () => setSwitcherOpen(true) : undefined}
         onOpenSettings={() => navigate("settings")}
@@ -809,6 +853,10 @@ export default function App() {
 
       {effectiveRoute === "connections" && (
         <ConnectionsPage
+          onResumeGroup={setRestoreGroup}
+          onBroadcast={()=>openBroadcast()}
+          panelRequest={panelRequest}
+          onPanelOpened={() => setPanelRequest(null)}
           connections={connections}
           sessions={sessionConnections}
           links={workspaceLinks}
@@ -846,18 +894,38 @@ export default function App() {
 
       {sessionConnections.map((connection) => {
         const id = connection.id;
+        const index=shown.indexOf(id);
+        const here=effectiveRoute==="workspace"&&(tiled?index>=0:activeId===id);
+        const height="calc((100vh - var(--titlebar-height)) / "+(shown.length>2?2:1)+")";
         return (
           <div
-            className="session-host"
+            className={tiled?"session-host tile":"session-host"}
+            style={tiled?{width:"50%",left:index%2?"50%":0,height,top:index<2?"var(--titlebar-height)":"calc(var(--titlebar-height) + "+height+")"}:undefined}
+            onMouseDownCapture={()=>{if(tiled)setActiveId(id)}}
             key={preparedRef.current[id]?.sessionId ?? id}
-            hidden={effectiveRoute !== "workspace" || activeId !== id}
+            hidden={!here}
           >
             <Suspense fallback={null}>
               <WorkspacePage
                 connection={connection}
                 registerSwitcher={registerSwitcher}
                 transferWorkspaces={transferWorkspaces}
-                visible={windowVisible && effectiveRoute === "workspace" && activeId === id}
+                visible={windowVisible && here}
+                tile={tiled}
+                syncHosts={()=>openBroadcast(true)}
+                toggleTile={sessionConnections.length<2?undefined:()=>{
+                  setActiveId(id);
+                  if(tiled){setTileIds([]);return}
+                  let previous:string[]=[];
+                  try{
+                    const saved=JSON.parse(readPreference("farink.tiles")||"[]");
+                    if(Array.isArray(saved))previous=saved.filter(v=>openIds.includes(v));
+                  }catch{/* Ignore invalid saved layouts. */}
+                  const ids=[...new Set([...previous,...openIds])].slice(0,4);
+                  if(!ids.includes(id))ids[3]=id;
+                  setTileIds(ids);
+                  writePreference("farink.tiles",JSON.stringify(ids));
+                }}
                 workspace={workspaceIds.current[id]}
                 link={workspaceLinks[id]}
                 auth={workspaceAuths.current[id]!}
@@ -972,6 +1040,8 @@ export default function App() {
         </div>
       )}
 
+      {broadcast && <CommandBroadcast multiple host={tr("同步输入")} targets={broadcast}
+        onClose={() => setBroadcast(null)} onNotify={notify} />}
       {switcherOpen && (
         <QuickSwitch entries={quickSwitchEntries} onClose={() => setSwitcherOpen(false)}
           onSelect={(entry) => {

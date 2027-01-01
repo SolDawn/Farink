@@ -5,6 +5,7 @@ type Reply = { ok: true; value: unknown } | { ok: false; error: unknown };
 
 declare global {
   interface Window {
+    farinkPage?: string;
     FarinkNative?: { request(id: number, payload: string): void };
     farinkNativeReply?: (id: number, reply: Reply) => boolean;
     farinkNativeResume?: () => void;

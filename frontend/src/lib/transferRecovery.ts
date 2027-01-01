@@ -48,7 +48,11 @@ export function readPendingTransfers(workspace: string): SavedTransfer[] {
         if (item && file && typeof item.name === "string" && typeof item.destination === "string" &&
           /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.token) && key === recordKey(workspace, item.token) &&
           (file.direction === "up" || file.direction === "down") && typeof file.directory === "string" &&
-          typeof file.source?.path === "string" && isNumber(file.source.size) &&
+          typeof file.source?.path === "string" && !!file.source.path && !!file.directory &&
+          !file.source.path.includes("\0") && !file.directory.includes("\0") && isNumber(file.source.size) &&
+          (file.expectedTarget === undefined || (file.expectedTarget != null &&
+            isNumber(file.expectedTarget.size) &&
+            (file.expectedTarget.modified === null || isNumber(file.expectedTarget.modified)))) &&
           validDigest(file.source.sha256) && validDigest(file.expectedTarget?.sha256) &&
           (file.folder === undefined ? isNumber(file.source.modified) :
             file.folder === true && file.conflict !== "overwrite" &&
